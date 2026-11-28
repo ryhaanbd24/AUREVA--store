@@ -122,6 +122,10 @@ function getProducts() {
 function getSettings() {
   const saved = readJson(SETTINGS_FILE, {});
   return {
+    ...saved,
+    GEMINI_API_KEY: saved.GEMINI_API_KEY || process.env.GEMINI_API_KEY || "",
+    FB_PIXEL_ID: saved.FB_PIXEL_ID || process.env.FB_PIXEL_ID || "",
+    FB_CAPI_TOKEN: saved.FB_CAPI_TOKEN || process.env.FB_CAPI_TOKEN || "",
     SSLCOMMERZ_STORE_ID: saved.SSLCOMMERZ_STORE_ID || process.env.SSLCOMMERZ_STORE_ID || "",
     SSLCOMMERZ_STORE_PASSWD: saved.SSLCOMMERZ_STORE_PASSWD || process.env.SSLCOMMERZ_STORE_PASSWD || "",
     SSLCOMMERZ_IS_LIVE: saved.SSLCOMMERZ_IS_LIVE ?? process.env.SSLCOMMERZ_IS_LIVE ?? "false",
@@ -273,7 +277,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v42",
+    build: "v43",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
