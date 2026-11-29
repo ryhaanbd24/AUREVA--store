@@ -216,7 +216,7 @@ app.get(["/", "/index.html"], (req, res) => {
   }
   const gaId = String(getSettings().GA_MEASUREMENT_ID || "").trim();
   const gaScript = /^G-[A-Z0-9]+$/i.test(gaId)
-    ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');</script>`
+    ? `<script>if(localStorage.getItem('aureva_admin_key')||localStorage.getItem('aureva_ignore_visits')==='1'){window['ga-disable-${gaId}']=true;}</script><script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');</script>`
     : "";
   const bootScript = `${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
   const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
@@ -352,7 +352,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v57",
+    build: "v58",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
