@@ -292,6 +292,16 @@ app.get(["/", "/index.html"], (req, res) => {
   res.type("html").send(out);
 });
 
+app.get(/^\/(google[a-z0-9]+\.html)$/i, (req, res, next) => {
+  const fname = req.params[0];
+  const cfg = readJson(SITE_CONFIG_FILE, {});
+  const gsc = String(cfg.googleSiteVerification || "").trim();
+  if (gsc && gsc.includes(fname)) {
+    return res.type("text/html").send(`google-site-verification: ${fname}`);
+  }
+  return next();
+});
+
 app.get("/robots.txt", (req, res) => {
   const origin = (req.headers["x-forwarded-proto"] ? `${req.headers["x-forwarded-proto"].split(",")[0]}://${req.get("host")}` : (BASE_URL || "https://aurevaskincarebd.com")).replace(/\/+$/, "");
   res.type("text/plain").send([
@@ -444,7 +454,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v60",
+    build: "v61",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
