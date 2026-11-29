@@ -352,7 +352,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v51",
+    build: "v53",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -415,6 +415,87 @@ function generateStructuredSku({ brand }, products) {
   }
   return candidate;
 }
+
+app.post("/api/products/bulk", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) return res.status(400).json({ error: "No product rows found." });
+
+  const products = getProducts();
+  const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+  let maxNum = 0;
+  products.forEach(p => {
+    const m = String(p.id || "").match(/(\d+)$/);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  });
+
+  let added = 0, updated = 0, skipped = 0;
+  items.forEach(row => {
+    const name = String(row.name || "").trim();
+    const price = Number(row.price);
+    if (!name || !price || price <= 0) { skipped++; return; }
+    const brand = String(row.brand || "Aureva").trim();
+    const category = String(row.category || "Serum").trim();
+    const size = String(row.size || "").trim();
+    let offerPrice = Number(row.offerPrice) || 0;
+    const discPct = Number(row.discountPercent) || 0;
+    if (!offerPrice && discPct > 0 && discPct < 100) {
+      offerPrice = Math.round(price * (1 - discPct / 100));
+    }
+    const costPrice = Number(row.costPrice) || 0;
+    const stock = row.stock !== undefined && row.stock !== "" ? Math.max(0, Number(row.stock) || 0) : 5;
+
+    const existingIdx = products.findIndex(p =>
+      norm(p.brand) === norm(brand) &&
+      norm(p.name) === norm(name) &&
+      norm(p.size) === norm(size)
+    );
+    if (existingIdx !== -1) {
+      const cur = products[existingIdx];
+      cur.stock = (Number(cur.stock) || 0) + stock;
+      cur.price = price;
+      if (offerPrice > 0) cur.offerPrice = offerPrice;
+      if (costPrice > 0) cur.costPrice = costPrice;
+      if (row.desc) cur.desc = String(row.desc).trim();
+      if (row.ingredients) cur.ingredients = String(row.ingredients).trim();
+      if (row.howToUse) cur.howToUse = String(row.howToUse).trim();
+      if (row.skinType) cur.skinType = String(row.skinType).trim();
+      if (row.imageUrl) {
+        cur.imageUrl = String(row.imageUrl).trim();
+        cur.images = [cur.imageUrl];
+      }
+      updated++;
+    } else {
+      maxNum += 1;
+      const prefix = getBrandSkuPrefix(brand);
+      const id = `AUR-${prefix}-${String(maxNum).padStart(3, "0")}`;
+      const img = String(row.imageUrl || "").trim();
+      products.push({
+        id,
+        name,
+        brand,
+        category,
+        size,
+        price,
+        offerPrice: offerPrice > 0 ? offerPrice : undefined,
+        costPrice: costPrice > 0 ? costPrice : undefined,
+        stock,
+        desc: String(row.desc || "").trim(),
+        ingredients: String(row.ingredients || "").trim(),
+        howToUse: String(row.howToUse || "").trim(),
+        skinType: String(row.skinType || "").trim(),
+        imageUrl: img,
+        images: img ? [img] : []
+      });
+      added++;
+    }
+  });
+
+  writeJson(PRODUCTS_FILE, products);
+  res.json({ status: "success", added, updated, skipped, total: products.length });
+});
 
 app.post("/api/products", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
