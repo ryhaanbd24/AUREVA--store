@@ -1127,7 +1127,7 @@
         variants.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
         return { primary: variants[0], variants };
       });
-      countLabel.textContent = (state.category !== "All" || state.brand !== "All" || state.search.trim() !== "")
+      countEl.textContent = (state.category !== "All" || state.brand !== "All" || state.search.trim() !== "")
         ? `Showing ${groupedList.length} ${groupedList.length === 1 ? "item" : "items"} matching your selection`
         : `Curated K-Beauty Essentials • ${groupedList.length} Items`;
 

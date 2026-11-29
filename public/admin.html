@@ -199,6 +199,16 @@
             <textarea name="ingredients" rows="2" placeholder="Key Ingredients (e.g. Niacinamide 10%, TXA 4%, Centella...)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-[#DFD5C3]"></textarea>
             <textarea name="howToUse" rows="2" placeholder="Use Case / How to Use (ব্যবহারের নিয়ম...)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-[#DFD5C3]"></textarea>
             <input name="skinType" type="text" placeholder="Suitable Skin Type (e.g. Oily, Acne-prone, Sensitive)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <div class="sm:col-span-3 p-3.5 rounded-xl border border-dashed border-[#D6C7B2] bg-[#FAF7F2] space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-semibold text-[#1F1D1A]">Extra Size Variants (Optional)</span>
+                  <span class="text-[11px] text-[#645E56] ml-1">— একই প্রোডাক্টের আরও সাইজ ও দাম থাকলে এখানে যোগ করুন</span>
+                </div>
+                <button id="addVariantRowBtn" type="button" class="px-3 py-1.5 rounded-full bg-[#2E2A25] text-white text-[11px] font-semibold hover:bg-[#3D3730]">+ Add Another Size</button>
+              </div>
+              <div id="addVariantRows" class="space-y-2"></div>
+            </div>
             <div class="sm:col-span-3">
               <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">+ Add Product to Store</button>
             </div>
@@ -1613,6 +1623,34 @@
       }
     });
 
+    document.getElementById("addVariantRowBtn")?.addEventListener("click", () => {
+      const box = document.getElementById("addVariantRows");
+      if (!box) return;
+      const row = document.createElement("div");
+      row.className = "add-var-row grid grid-cols-2 sm:grid-cols-6 gap-2 items-center bg-white p-2 rounded-xl border border-[#DFD5C3]";
+      row.innerHTML = `
+        <input type="text" placeholder="Size (e.g. 50ml)" class="var-size px-2.5 py-1.5 rounded-lg border border-[#DFD5C3]" />
+        <input type="number" min="1" placeholder="Price (BDT)" class="var-price px-2.5 py-1.5 rounded-lg border border-[#DFD5C3]" />
+        <input type="number" min="0" max="99" placeholder="Disc %" class="var-pct px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-rose-50/40" />
+        <input type="number" min="0" placeholder="Offer Price" class="var-offer px-2.5 py-1.5 rounded-lg border border-[#DFD5C3]" />
+        <input type="number" min="0" placeholder="Stock" class="var-stock px-2.5 py-1.5 rounded-lg border border-[#DFD5C3]" value="5" title="Stock Qty" />
+        <button type="button" class="var-del px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100">Remove</button>
+      `;
+      const pI = row.querySelector(".var-price");
+      const dI = row.querySelector(".var-pct");
+      const oI = row.querySelector(".var-offer");
+      dI.addEventListener("input", () => {
+        const p = Number(pI.value) || 0, pct = Number(dI.value) || 0;
+        oI.value = (p > 0 && pct > 0 && pct < 100) ? Math.round(p * (1 - pct / 100)) : "";
+      });
+      oI.addEventListener("input", () => {
+        const p = Number(pI.value) || 0, off = Number(oI.value) || 0;
+        dI.value = (p > 0 && off > 0 && off < p) ? Math.round((1 - off / p) * 100) : "";
+      });
+      row.querySelector(".var-del").addEventListener("click", () => row.remove());
+      box.appendChild(row);
+    });
+
     document.getElementById("logoutBtn").addEventListener("click", () => {
       adminKey = "";
       document.documentElement.classList.remove("aureva-admin-authed");
@@ -1936,6 +1974,30 @@
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        const varRows = Array.from(document.querySelectorAll("#addVariantRows .add-var-row"));
+        for (const row of varRows) {
+          const vSize = (row.querySelector(".var-size")?.value || "").trim();
+          const vPrice = Number(row.querySelector(".var-price")?.value) || 0;
+          const vOffer = Number(row.querySelector(".var-offer")?.value) || 0;
+          const vStock = Number(row.querySelector(".var-stock")?.value) || 0;
+          if (vSize && vPrice > 0) {
+            const vPayload = {
+              ...payload,
+              id: "",
+              size: vSize,
+              price: vPrice,
+              offerPrice: vOffer > 0 ? vOffer : "",
+              stock: vStock
+            };
+            await fetch(`/api/products?key=${encodeURIComponent(adminKey)}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(vPayload)
+            });
+          }
+        }
+        const vrBox = document.getElementById("addVariantRows");
+        if (vrBox) vrBox.innerHTML = "";
         e.target.reset();
         prodImagesList = [];
         renderImgPreviewList("prodMultiImagesPreview", [], () => {});
