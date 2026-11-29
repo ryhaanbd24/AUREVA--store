@@ -220,7 +220,7 @@
             <div class="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-gradient-to-r from-[#FDF5F0] to-[#F7ECE4] border border-[#EAD4C6]">
               <span id="pdPrice" class="text-3xl font-extrabold text-[#171311]"></span>
               <span id="pdOldPrice" class="hidden text-lg line-through text-[#6E6259]"></span>
-              <span id="pdDiscountBadge" class="hidden text-xs font-bold px-3 py-1 rounded-full bg-[#B8533E] text-white shadow-sm"></span>
+              <span id="pdDiscountBadge" class="hidden text-sm sm:text-base font-extrabold px-3.5 py-1.5 rounded-full bg-[#DC2626] text-white shadow-md tracking-wide"></span>
             </div>
 
             <!-- Crisp Readable Overview -->
@@ -1141,7 +1141,8 @@
               <div class="relative aspect-[4/3] bg-[#F5ECE3] overflow-hidden cursor-pointer qv-trigger" data-id="${p.id}">
                 <img src="${img}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ${hoverImg ? `<img src="${hoverImg}" alt="${p.name}" class="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500" />` : ""}
-                ${imgs.length > 1 ? `<span class="absolute bottom-3 left-3 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-[#171311] shadow-sm">${imgs.length} photos</span>` : ""}
+                ${getEffectivePrice(p) < p.price ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-[#DC2626] text-white shadow-md tracking-wide">-${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}% OFF</span>` : ""}
+                ${imgs.length > 1 ? `<span class="absolute top-10 left-3 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-[#171311] shadow-sm">${imgs.length} photos</span>` : ""}
                 <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/95 text-[#171311] shadow-sm">${p.brand}</span>
                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-sm ${inStock ? "bg-[#E6F4EA] text-[#1E5631]" : "bg-rose-100 text-rose-800"}">
                   ${inStock ? "In Stock" : "Out of Stock"}
@@ -1159,7 +1160,7 @@
             <div class="px-2.5 pb-2.5 pt-2 sm:px-4 sm:pb-4 flex items-center justify-between gap-1 border-t border-[#F2ECE1]">
               <div class="flex flex-wrap items-baseline gap-1.5">
                 <span class="text-sm sm:text-base font-bold text-[#1F1D1A]">৳${getEffectivePrice(p).toLocaleString()}</span>
-                ${getEffectivePrice(p) < p.price ? `<span class="text-xs line-through text-[#8C7355]">৳${p.price.toLocaleString()}</span><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">-${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}%</span>` : ""}
+                ${getEffectivePrice(p) < p.price ? `<span class="text-xs sm:text-sm line-through text-[#8C7355]">৳${p.price.toLocaleString()}</span><span class="text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-full bg-[#DC2626] text-white shadow-sm">-${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}%</span>` : ""}
                 ${p.isCombo ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">${p.comboTag || "Combo Offer"}</span>` : ""}
               </div>
               <button type="button" data-add="${p.id}" ${inStock ? "" : "disabled"} class="add-cart-btn shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-medium transition-colors ${inStock ? "bg-[#1F1D1A] text-[#FAF7F2] hover:bg-[#36322D]" : "bg-[#E6DEC8] text-[#8C7355] cursor-not-allowed"}">
@@ -2865,6 +2866,18 @@
           setTimeout(() => { btn.textContent = "Save All"; }, 2000);
         });
       });
+    })();
+    (function trackStoreVisit() {
+      try {
+        const isNew = !sessionStorage.getItem("aureva_vis_sess");
+        if (isNew) sessionStorage.setItem("aureva_vis_sess", "1");
+        const dev = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
+        fetch("/api/track-visit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: location.pathname, referrer: document.referrer || "", isNewSession: isNew, device: dev })
+        }).catch(() => {});
+      } catch {}
     })();
   </script>
 </body>

@@ -51,6 +51,7 @@
         <button data-tab="consultsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Consultations</button>
         <button data-tab="designTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Frontend Design</button>
         <button data-tab="reportsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Reports &amp; Stock</button>
+        <button data-tab="visitorsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Visitor Counter</button>
         <button data-tab="couponsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Coupons</button>
         <button data-tab="customersTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Customers</button>
         <button data-tab="settingsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Payment &amp; Courier Setup</button>
@@ -155,6 +156,7 @@
             <input name="size" type="text" placeholder="Size (e.g. 50ml)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="price" type="number" required min="1" placeholder="Regular Price in BDT (e.g. 1250)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="offerPrice" type="number" min="0" placeholder="Offer Price (Optional, e.g. 990)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <input id="addDiscountPct" type="number" min="0" max="99" placeholder="Discount % (e.g. 20)" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-rose-50/40" />
             <input name="costPrice" type="number" min="0" placeholder="Buying / Cost Price (BDT, for Profit)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="stock" type="number" min="0" value="5" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] cursor-pointer">
@@ -705,6 +707,72 @@
       </section>
 
       <!-- TAB: COUPONS & PROMO CODES -->
+      <!-- TAB: VISITOR COUNTER -->
+      <section id="visitorsTab" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-2xl border border-[#E6DEC8] p-4">
+            <p class="text-[11px] uppercase tracking-wider text-[#645E56]">Today's Visitors</p>
+            <p id="visTodayUnique" class="text-2xl font-bold mt-1 text-[#1F1D1A]">0</p>
+            <p id="visTodayViews" class="text-[11px] text-[#645E56] mt-0.5">0 page views</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#E6DEC8] p-4">
+            <p class="text-[11px] uppercase tracking-wider text-[#645E56]">This Month</p>
+            <p id="visMonthUnique" class="text-2xl font-bold mt-1 text-emerald-700">0</p>
+            <p id="visMonthViews" class="text-[11px] text-[#645E56] mt-0.5">0 page views</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#E6DEC8] p-4">
+            <p class="text-[11px] uppercase tracking-wider text-[#645E56]">All-Time Total Visits</p>
+            <p id="visTotalViews" class="text-2xl font-bold mt-1 text-[#8C7355]">0</p>
+            <p id="visTotalUnique" class="text-[11px] text-[#645E56] mt-0.5">0 unique sessions</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-[#E6DEC8] p-4">
+            <p class="text-[11px] uppercase tracking-wider text-[#645E56]">Mobile vs Desktop</p>
+            <p id="visDevicesText" class="text-lg font-bold mt-1 text-[#1F1D1A]">0 / 0</p>
+            <p class="text-[11px] text-[#645E56] mt-0.5">Mobile / Desktop views</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-semibold text-base text-[#1F1D1A]">Google Analytics (GA4) Integration</h3>
+              <p class="text-xs text-[#645E56] mt-0.5">শহর, রিয়েল-টাইম লাইভ ভিজিটর ও বিস্তারিত রিপোর্ট দেখতে Google Analytics Measurement ID (<code>G-XXXXXXXXXX</code>) এখানে সেভ করুন।</p>
+            </div>
+            <a href="https://analytics.google.com/" target="_blank" rel="noopener" class="px-4 py-2 rounded-full border border-[#DFD5C3] text-xs font-semibold text-[#1F1D1A] hover:bg-[#FAF7F2]">Open Google Analytics →</a>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <input id="gaMeasurementIdInput" type="text" placeholder="G-XXXXXXXXXX" class="w-full sm:w-72 px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <button id="saveGaIdBtn" type="button" class="px-5 py-2 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Save GA4 ID</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-3">
+            <h3 class="font-semibold text-sm text-[#1F1D1A]">Traffic Sources</h3>
+            <div id="visSourcesList" class="space-y-2 text-xs"></div>
+          </div>
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#E6DEC8] flex items-center justify-between">
+              <h3 class="font-semibold text-sm text-[#1F1D1A]">Daily Visitors (Last 14 Days)</h3>
+              <button id="refreshVisitorsBtn" type="button" class="px-3 py-1 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] text-xs font-semibold hover:bg-[#EFE8D8]">Refresh</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#FAF7F2] border-b border-[#E6DEC8] text-[#645E56]">
+                  <tr>
+                    <th class="px-4 py-2.5">Date</th>
+                    <th class="px-4 py-2.5">Unique Visitors</th>
+                    <th class="px-4 py-2.5">Total Views</th>
+                    <th class="px-4 py-2.5">Mobile / Desktop</th>
+                  </tr>
+                </thead>
+                <tbody id="visDailyBody" class="divide-y divide-[#EFE8D8]"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="couponsTab" class="tab-panel hidden space-y-6">
         <div class="bg-white rounded-2xl border border-[#E6DEC8] p-6 space-y-4">
           <h2 class="font-semibold text-base">Create Promo / Coupon Code</h2>
@@ -900,6 +968,10 @@
           <input name="offerPrice" type="number" min="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
         </div>
         <div>
+          <label class="block text-[#645E56] mb-1">Discount % (Auto-calculates Offer Price)</label>
+          <input id="editDiscountPct" type="number" min="0" max="99" placeholder="e.g. 20" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3] bg-rose-50/40" />
+        </div>
+        <div>
           <label class="block text-[#645E56] mb-1">Buying / Cost Price (BDT)</label>
           <input name="costPrice" type="number" min="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
         </div>
@@ -971,7 +1043,7 @@
 
     async function loadDashboard() {
       try {
-        const [healthRes, ordersRes, consultsRes, settingsRes, productsRes, siteCfgRes, reportsRes, couponsRes, customersRes] = await Promise.all([
+        const [healthRes, ordersRes, consultsRes, settingsRes, productsRes, siteCfgRes, reportsRes, couponsRes, customersRes, visitorsRes] = await Promise.all([
           fetch("/api/health"),
           fetch(`/api/orders?key=${encodeURIComponent(adminKey)}`),
           fetch(`/api/consultations?key=${encodeURIComponent(adminKey)}`),
@@ -980,7 +1052,8 @@
           fetch("/api/site-config"),
           fetch(`/api/reports/summary?key=${encodeURIComponent(adminKey)}`),
           fetch(`/api/coupons?key=${encodeURIComponent(adminKey)}`),
-          fetch(`/api/customers?key=${encodeURIComponent(adminKey)}`)
+          fetch(`/api/customers?key=${encodeURIComponent(adminKey)}`),
+          fetch(`/api/visitors/summary?key=${encodeURIComponent(adminKey)}`)
         ]);
 
         if (!ordersRes.ok) {
@@ -1005,6 +1078,10 @@
         const reportData = reportsRes.ok ? await reportsRes.json() : null;
         const coupons = couponsRes.ok ? await couponsRes.json() : [];
         const customers = customersRes.ok ? await customersRes.json() : [];
+        const visitorsData = visitorsRes && visitorsRes.ok ? await visitorsRes.json() : null;
+        if (visitorsData) renderVisitorsTab(visitorsData);
+        const gaInp = document.getElementById("gaMeasurementIdInput");
+        if (gaInp && settings?.GA_MEASUREMENT_ID) gaInp.value = settings.GA_MEASUREMENT_ID;
 
         const activeCouriers = Object.entries(health.couriersConfigured || {})
           .filter(([, ok]) => ok)
@@ -1328,6 +1405,89 @@
       reader.readAsDataURL(file);
     });
 
+    function renderVisitorsTab(v) {
+      if (!v) return;
+      document.getElementById("visTodayUnique").textContent = Number(v.today?.unique || 0).toLocaleString();
+      document.getElementById("visTodayViews").textContent = `${Number(v.today?.views || 0).toLocaleString()} page views`;
+      document.getElementById("visMonthUnique").textContent = Number(v.month?.unique || 0).toLocaleString();
+      document.getElementById("visMonthViews").textContent = `${Number(v.month?.views || 0).toLocaleString()} page views`;
+      document.getElementById("visTotalViews").textContent = Number(v.overall?.views || 0).toLocaleString();
+      document.getElementById("visTotalUnique").textContent = `${Number(v.overall?.unique || 0).toLocaleString()} unique sessions`;
+      document.getElementById("visDevicesText").textContent = `${Number(v.devices?.mobile || 0).toLocaleString()} / ${Number(v.devices?.desktop || 0).toLocaleString()}`;
+
+      const srcBox = document.getElementById("visSourcesList");
+      if (srcBox) {
+        const entries = Object.entries(v.sources || {}).sort((a, b) => b[1] - a[1]);
+        const maxVal = Math.max(1, ...entries.map(e => e[1]));
+        srcBox.innerHTML = entries.map(([name, cnt]) => `
+          <div>
+            <div class="flex justify-between mb-1"><span class="font-medium text-[#1F1D1A]">${name}</span><span class="font-semibold">${cnt}</span></div>
+            <div class="w-full h-1.5 rounded-full bg-[#EFE8D8] overflow-hidden"><div class="h-full bg-[#2F5241]" style="width:${Math.round((cnt / maxVal) * 100)}%"></div></div>
+          </div>
+        `).join("") || '<p class="text-[#645E56]">No traffic data yet.</p>';
+      }
+
+      const dBody = document.getElementById("visDailyBody");
+      if (dBody) {
+        const list = v.dailyList || [];
+        dBody.innerHTML = list.length ? list.map(row => `
+          <tr>
+            <td class="px-4 py-2.5 font-medium">${row.date}</td>
+            <td class="px-4 py-2.5 font-semibold text-emerald-700">${row.unique}</td>
+            <td class="px-4 py-2.5">${row.views}</td>
+            <td class="px-4 py-2.5 text-[#645E56]">${row.mobile} / ${row.desktop}</td>
+          </tr>
+        `).join("") : '<tr><td colspan="4" class="px-4 py-4 text-center text-[#645E56]">No daily visits recorded yet.</td></tr>';
+      }
+    }
+
+    document.getElementById("refreshVisitorsBtn")?.addEventListener("click", loadDashboard);
+    document.getElementById("saveGaIdBtn")?.addEventListener("click", async () => {
+      const val = (document.getElementById("gaMeasurementIdInput")?.value || "").trim();
+      const res = await fetch(`/api/settings?key=${encodeURIComponent(adminKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ GA_MEASUREMENT_ID: val })
+      });
+      if (res.ok) showToast("Google Analytics ID saved!");
+      else showToast("Failed to save GA4 ID.");
+    });
+
+    function bindDiscountSync(formEl, pctInputId) {
+      if (!formEl) return;
+      const priceInp = formEl.elements.namedItem("price");
+      const offerInp = formEl.elements.namedItem("offerPrice");
+      const pctInp = document.getElementById(pctInputId);
+      if (!priceInp || !offerInp || !pctInp) return;
+
+      const fromPct = () => {
+        const p = Number(priceInp.value) || 0;
+        const pct = Number(pctInp.value);
+        if (p > 0 && pct > 0 && pct < 100) {
+          offerInp.value = Math.round(p * (1 - pct / 100));
+        } else if (pctInp.value === "" || pct <= 0) {
+          offerInp.value = "";
+        }
+      };
+      const fromOffer = () => {
+        const p = Number(priceInp.value) || 0;
+        const off = Number(offerInp.value) || 0;
+        if (p > 0 && off > 0 && off < p) {
+          pctInp.value = Math.round((1 - off / p) * 100);
+        } else {
+          pctInp.value = "";
+        }
+      };
+      pctInp.addEventListener("input", fromPct);
+      offerInp.addEventListener("input", fromOffer);
+      priceInp.addEventListener("input", () => {
+        if (Number(pctInp.value) > 0) fromPct();
+        else if (Number(offerInp.value) > 0) fromOffer();
+      });
+    }
+    bindDiscountSync(document.getElementById("addProductForm"), "addDiscountPct");
+    bindDiscountSync(document.getElementById("editProductForm"), "editDiscountPct");
+
     document.getElementById("logoutBtn").addEventListener("click", () => {
       adminKey = "";
       document.documentElement.classList.remove("aureva-admin-authed");
@@ -1545,6 +1705,12 @@
       f.elements.namedItem("ingredients").value = prod.ingredients || "";
       f.elements.namedItem("howToUse").value = prod.howToUse || "";
       f.elements.namedItem("skinType").value = prod.skinType || "";
+      const edPct = document.getElementById("editDiscountPct");
+      if (edPct) {
+        if (p.price && p.offerPrice && Number(p.offerPrice) > 0 && Number(p.offerPrice) < Number(p.price)) {
+          edPct.value = Math.round((1 - Number(p.offerPrice) / Number(p.price)) * 100);
+        } else edPct.value = "";
+      }
       document.getElementById("editProductModal").classList.remove("hidden");
     }
 
