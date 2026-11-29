@@ -1813,15 +1813,21 @@
       const size = (formEl.elements.namedItem("size")?.value || "").trim();
       if (!name) { showToast("Please enter Product Name first."); return; }
       const orig = btnEl.textContent;
+      const stEl = document.getElementById("aiAutofillStatus");
+      if (stEl) { stEl.textContent = "Generating product details with Gemini AI..."; stEl.className = "sm:col-span-3 text-xs font-medium px-2 text-amber-700"; }
       btnEl.disabled = true; btnEl.textContent = "Generating...";
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 35000);
       try {
         const res = await fetch(`/api/ai/autofill-product?key=${encodeURIComponent(adminKey)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
           body: JSON.stringify({ name, brand, category, size })
         });
-        const json = await res.json();
-        const stEl = document.getElementById("aiAutofillStatus");
+        const raw = await res.text();
+        let json = {};
+        try { json = JSON.parse(raw); } catch {}
         if (!res.ok || !json.data) {
           const msg = json.error || "AI Auto-Fill failed.";
           if (stEl) { stEl.textContent = msg; stEl.className = "sm:col-span-3 text-xs font-medium px-2 text-rose-600"; }
@@ -1840,9 +1846,12 @@
           suggestionBoxEl.innerHTML = `<span><strong>AI 3-Step Kit Suggestion:</strong> ${rm.skinType} + ${rm.concern} (Step ${rm.step}) — You can review/edit manually anytime.</span>`;
         }
         showToast("AI filled product details! Review and edit if needed.");
-      } catch {
-        showToast("Could not connect to AI service.");
+      } catch (err) {
+        const msg = err?.name === "AbortError" ? "AI request timed out. Please try again." : "Could not connect to AI service.";
+        if (stEl) { stEl.textContent = msg; stEl.className = "sm:col-span-3 text-xs font-medium px-2 text-rose-600"; }
+        showToast(msg);
       } finally {
+        clearTimeout(timer);
         btnEl.disabled = false; btnEl.textContent = orig;
       }
     }
