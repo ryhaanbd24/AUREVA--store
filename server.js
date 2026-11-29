@@ -205,8 +205,15 @@ app.get(["/", "/index.html"], (req, res) => {
   const cfg = readJson(SITE_CONFIG_FILE, {});
   const products = getProducts();
   const fbPixelId = String(getSettings().FB_PIXEL_ID || "").trim();
+  let renderedTpl = tpl;
+  if (cfg && cfg.faviconUrl) {
+    const safeFav = String(cfg.faviconUrl).replace(/"/g, "&quot;");
+    renderedTpl = renderedTpl
+      .replace('<link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />', `<link id="siteFavicon" rel="icon" href="${safeFav}" />`)
+      .replace('<link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />', `<link id="siteAppleIcon" rel="apple-touch-icon" href="${safeFav}" />`);
+  }
   const bootScript = `<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
-  const out = tpl.includes("</head>") ? tpl.replace("</head>", bootScript + "\n</head>") : bootScript + tpl;
+  const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
   res.type("html").send(out);
 });
 
@@ -338,7 +345,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v47",
+    build: "v48",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",

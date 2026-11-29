@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aureva — Authentic Korean Skincare &amp; Personalized Routine</title>
+  <link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />
+  <link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2515,11 +2517,31 @@
       function renderCustomBlocks(cfg) {
         document.querySelectorAll(".aureva-custom-block").forEach(n => n.remove());
         const blocks = Array.isArray(cfg.customBlocks) ? cfg.customBlocks : [];
+        const header = document.getElementById("siteHeader");
+        const shopEl = document.getElementById("shop");
         const footer = document.querySelector("footer");
         blocks.forEach((b) => {
-          const el = createBlockElement(b);
-          if (footer && footer.parentNode) footer.parentNode.insertBefore(el, footer);
-          else document.body.appendChild(el);
+          const el = (b.type === "html" || b.type === "banner-text")
+            ? (() => {
+                const s = document.createElement("section");
+                s.id = b.id;
+                s.className = "aureva-custom-block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-3";
+                s.innerHTML = `<div class="rounded-2xl p-4 sm:p-5 bg-white border border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3 shadow-sm"><div>${b.title ? `<h3 class="font-serif-editorial text-xl font-bold text-[#1F1D1A]">${b.title}</h3>` : ""}${b.text ? `<p class="text-xs sm:text-sm text-[#463E38] mt-0.5">${b.text}</p>` : ""}</div>${b.btnText ? `<a href="${b.btnUrl || "#shop"}" class="px-4 py-2 rounded-full bg-[#1F1D1A] text-white text-xs font-semibold hover:bg-[#36322D]">${b.btnText}</a>` : ""}</div>`;
+                return s;
+              })()
+            : createBlockElement(b);
+          const pos = b.position || "before-footer";
+          if (pos === "header" && header && header.parentNode) {
+            header.parentNode.insertBefore(el, header.nextSibling);
+          } else if (pos === "after-hero" && shopEl && shopEl.parentNode) {
+            shopEl.parentNode.insertBefore(el, shopEl);
+          } else if (pos === "footer" && footer) {
+            footer.insertBefore(el, footer.firstChild);
+          } else if (footer && footer.parentNode) {
+            footer.parentNode.insertBefore(el, footer);
+          } else {
+            document.body.appendChild(el);
+          }
         });
       }
 
@@ -2527,6 +2549,12 @@
         window.__aurevaCfg = cfg;
         window.__aurevaApply = applySiteConfig;
         if (!cfg || typeof cfg !== "object") return;
+        if (cfg.faviconUrl) {
+          const favEl = document.getElementById("siteFavicon");
+          const appEl = document.getElementById("siteAppleIcon");
+          if (favEl) favEl.href = cfg.faviconUrl;
+          if (appEl) appEl.href = cfg.faviconUrl;
+        }
         renderCustomBlocks(cfg);
 
         if (Array.isArray(cfg.heroImages) && cfg.heroImages.length > 0) {
