@@ -219,8 +219,14 @@
             <!-- Price Spotlight Box -->
             <div class="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-gradient-to-r from-[#FDF5F0] to-[#F7ECE4] border border-[#EAD4C6]">
               <span id="pdPrice" class="text-3xl font-extrabold text-[#171311]"></span>
-              <span id="pdOldPrice" class="hidden text-lg line-through text-[#6E6259]"></span>
+              <span id="pdOldPrice" style="text-decoration-thickness:2px;text-decoration-color:#DC2626;" class="hidden text-lg sm:text-xl line-through text-[#362F2A] font-semibold"></span>
               <span id="pdDiscountBadge" class="hidden text-sm sm:text-base font-extrabold px-3.5 py-1.5 rounded-full bg-[#DC2626] text-white shadow-md tracking-wide"></span>
+            </div>
+
+            <!-- Size / Variant Selector -->
+            <div id="pdVariantWrap" class="hidden space-y-2">
+              <p class="text-xs font-bold uppercase tracking-wider text-[#5C524B]">Select Size / Variant</p>
+              <div id="pdVariantSelector" class="flex flex-wrap gap-2"></div>
             </div>
 
             <!-- Crisp Readable Overview -->
@@ -1109,39 +1115,60 @@
         return;
       }
 
-      const visibleList = list.slice(0, state.visibleCount);
+      // Group same brand + same product name into one card with size variants
+      const normKey = (s) => String(s || "").trim().toLowerCase().replace(/\b\d+(\.\d+)?\s*(ml|g|gm|kg|oz|l|pcs|pc|tabs?|caps?)\b/gi, "").replace(/[()\-–—]/g, " ").replace(/\s+/g, " ").trim();
+      const groupMap = new Map();
+      list.forEach(item => {
+        const gk = normKey(item.brand) + "::" + normKey(item.name);
+        if (!groupMap.has(gk)) groupMap.set(gk, []);
+        groupMap.get(gk).push(item);
+      });
+      const groupedList = Array.from(groupMap.values()).map(variants => {
+        variants.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
+        return { primary: variants[0], variants };
+      });
+      countLabel.textContent = (state.category !== "All" || state.brand !== "All" || state.search.trim() !== "")
+        ? `Showing ${groupedList.length} ${groupedList.length === 1 ? "item" : "items"} matching your selection`
+        : `Curated K-Beauty Essentials • ${groupedList.length} Items`;
+
+      const visibleList = groupedList.slice(0, state.visibleCount);
       const pagBar = document.getElementById("catalogPaginationBar");
       const progText = document.getElementById("catalogProgressText");
       const progFill = document.getElementById("catalogProgressFill");
       const loadBtnText = document.getElementById("loadMoreBtnText");
       const viewAllBtn = document.getElementById("viewAllProductsBtn");
       if (pagBar) {
-        if (list.length > visibleList.length) {
-          const remaining = list.length - visibleList.length;
+        if (groupedList.length > visibleList.length) {
+          const remaining = groupedList.length - visibleList.length;
           const nextBatch = Math.min(12, remaining);
-          const pct = Math.round((visibleList.length / list.length) * 100);
+          const pct = Math.round((visibleList.length / groupedList.length) * 100);
           pagBar.classList.remove("hidden");
-          if (progText) progText.textContent = `Showing ${visibleList.length} of ${list.length} products • ${remaining} more available`;
+          if (progText) progText.textContent = `Showing ${visibleList.length} of ${groupedList.length} products • ${remaining} more available`;
           if (progFill) progFill.style.width = `${pct}%`;
           if (loadBtnText) loadBtnText.textContent = `Show ${nextBatch} More Products`;
-          if (viewAllBtn) viewAllBtn.textContent = `View All (${list.length})`;
+          if (viewAllBtn) viewAllBtn.textContent = `View All (${groupedList.length})`;
         } else {
           pagBar.classList.add("hidden");
         }
       }
 
-      grid.innerHTML = visibleList.map(p => {
+      grid.innerHTML = visibleList.map(({ primary: p, variants }) => {
         const imgs = getProductImages(p);
         const img = imgs[0];
         const hoverImg = imgs.length > 1 ? imgs[1] : "";
         const inStock = Number(p.stock) > 0;
+        const sizePillsHtml = variants.length > 1
+          ? `<div class="flex flex-wrap gap-1 mt-1.5" data-variant-group>
+              ${variants.map((v, vi) => `<button type="button" data-card-var-id="${v.id}" class="card-var-btn px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${vi === 0 ? "bg-[#171311] text-white border-[#171311]" : "bg-[#FAF7F2] text-[#463E38] border-[#DFD5C3] hover:border-[#171311]"}">${v.size || ("Opt " + (vi + 1))}</button>`).join("")}
+            </div>`
+          : "";
         return `
           <article class="bg-white rounded-3xl border border-[#EADFD2] overflow-hidden flex flex-col justify-between hover:-translate-y-1 hover:shadow-xl hover:border-[#D9B8A6] transition-all duration-300 group">
             <div>
               <div class="relative aspect-[4/3] bg-[#F5ECE3] overflow-hidden cursor-pointer qv-trigger" data-id="${p.id}">
                 <img src="${img}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ${hoverImg ? `<img src="${hoverImg}" alt="${p.name}" class="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-500" />` : ""}
-                ${getEffectivePrice(p) < p.price ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-[#DC2626] text-white shadow-md tracking-wide">${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}% OFF</span>` : ""}
+                ${getEffectivePrice(p) < p.price ? `<span class="card-disc-badge absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-[#DC2626] text-white shadow-md tracking-wide">${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}% OFF</span>` : ""}
                 ${imgs.length > 1 ? `<span class="absolute top-10 left-3 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-[#171311] shadow-sm">${imgs.length} photos</span>` : ""}
                 <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/95 text-[#171311] shadow-sm">${p.brand}</span>
                 <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-sm ${inStock ? "bg-[#E6F4EA] text-[#1E5631]" : "bg-rose-100 text-rose-800"}">
@@ -1155,12 +1182,13 @@
                   <span class="text-[#5C524B]">${p.size}</span>
                 </div>
                 <h3 class="font-semibold text-xs sm:text-sm text-[#171311] mt-1 sm:mt-1.5 line-clamp-2 min-h-[2rem] sm:min-h-[2.5rem] cursor-pointer group-hover:text-[#B8533E] transition-colors qv-trigger" data-id="${p.id}">${p.name}</h3>
+                ${sizePillsHtml}
               </div>
             </div>
             <div class="px-2.5 pb-2.5 pt-2 sm:px-4 sm:pb-4 flex items-center justify-between gap-1 border-t border-[#F2ECE1]">
               <div class="flex flex-wrap items-baseline gap-1.5">
                 <span class="text-sm sm:text-base font-bold text-[#1F1D1A]">৳${getEffectivePrice(p).toLocaleString()}</span>
-                ${getEffectivePrice(p) < p.price ? `<span class="text-xs sm:text-sm line-through text-[#8C7355]">৳${p.price.toLocaleString()}</span><span class="text-xs sm:text-sm font-extrabold px-2 py-0.5 rounded-full bg-[#DC2626] text-white shadow-sm">${Math.round(((p.price - getEffectivePrice(p)) / p.price) * 100)}% OFF</span>` : ""}
+                ${getEffectivePrice(p) < p.price ? `<span style="text-decoration-thickness:2px;text-decoration-color:#DC2626;" class="text-xs sm:text-sm line-through text-[#362F2A] font-semibold">৳${p.price.toLocaleString()}</span>` : ""}
                 ${p.isCombo ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">${p.comboTag || "Combo Offer"}</span>` : ""}
               </div>
               <button type="button" data-add="${p.id}" ${inStock ? "" : "disabled"} class="add-cart-btn shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-medium transition-colors ${inStock ? "bg-[#1F1D1A] text-[#FAF7F2] hover:bg-[#36322D]" : "bg-[#E6DEC8] text-[#8C7355] cursor-not-allowed"}">
@@ -1483,6 +1511,28 @@
       } else {
         oldPriceEl.classList.add("hidden");
         discEl.classList.add("hidden");
+      }
+
+      const varWrap = document.getElementById("pdVariantWrap");
+      const varSel = document.getElementById("pdVariantSelector");
+      if (varWrap && varSel) {
+        const nk = (s) => String(s || "").trim().toLowerCase().replace(/\b\d+(\.\d+)?\s*(ml|g|gm|kg|oz|l|pcs|pc|tabs?|caps?)\b/gi, "").replace(/[()\-–—]/g, " ").replace(/\s+/g, " ").trim();
+        const sameVariants = PRODUCTS.filter(x => nk(x.brand) === nk(p.brand) && nk(x.name) === nk(p.name));
+        if (sameVariants.length > 1) {
+          sameVariants.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
+          varWrap.classList.remove("hidden");
+          varSel.innerHTML = sameVariants.map(v => {
+            const active = v.id === p.id;
+            const veff = getEffectivePrice(v);
+            return `<button type="button" data-pd-var="${v.id}" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${active ? "bg-[#171311] text-white border-[#171311] shadow-sm" : "bg-white text-[#171311] border-[#DFD5C3] hover:border-[#171311]"}">${v.size || "Standard"} • ৳${veff.toLocaleString()}</button>`;
+          }).join("");
+          varSel.querySelectorAll("[data-pd-var]").forEach(btn => {
+            btn.addEventListener("click", () => openQuickView(btn.getAttribute("data-pd-var")));
+          });
+        } else {
+          varWrap.classList.add("hidden");
+          varSel.innerHTML = "";
+        }
       }
 
       const comboEl = document.getElementById("pdComboBadge");
@@ -2076,6 +2126,46 @@
           addToCart(addBtn.dataset.add);
           return;
         }
+        const varBtn = e.target.closest(".card-var-btn");
+        if (varBtn) {
+          e.stopPropagation();
+          const vid = varBtn.getAttribute("data-card-var-id");
+          const vp = PRODUCTS.find(x => x.id === vid);
+          const card = varBtn.closest("article");
+          if (vp && card) {
+            card.querySelectorAll(".card-var-btn").forEach(b => {
+              const active = b === varBtn;
+              b.className = `card-var-btn px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${active ? "bg-[#171311] text-white border-[#171311]" : "bg-[#FAF7F2] text-[#463E38] border-[#DFD5C3] hover:border-[#171311]"}`;
+            });
+            card.querySelectorAll(".qv-trigger").forEach(el => el.setAttribute("data-id", vp.id));
+            const addBtn = card.querySelector(".add-cart-btn");
+            if (addBtn) {
+              addBtn.setAttribute("data-add", vp.id);
+              addBtn.disabled = Number(vp.stock) <= 0;
+            }
+            const eff = getEffectivePrice(vp);
+            const hasDisc = eff < Number(vp.price);
+            const priceBox = card.querySelector(".border-t .flex");
+            if (priceBox) {
+              priceBox.innerHTML = `<span class="text-sm sm:text-base font-bold text-[#1F1D1A]">৳${eff.toLocaleString()}</span>${hasDisc ? `<span style="text-decoration-thickness:2px;text-decoration-color:#DC2626;" class="text-xs sm:text-sm line-through text-[#362F2A] font-semibold">৳${Number(vp.price).toLocaleString()}</span>` : ""}${vp.isCombo ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">${vp.comboTag || "Combo Offer"}</span>` : ""}`;
+            }
+            const sizeSpan = card.querySelector(".uppercase.tracking-wide span:last-child");
+            if (sizeSpan) sizeSpan.textContent = vp.size || "";
+            const imgWrap = card.querySelector(".relative");
+            if (imgWrap) {
+              const oldBadge = imgWrap.querySelector(".card-disc-badge");
+              if (oldBadge) oldBadge.remove();
+              if (hasDisc) {
+                const b = document.createElement("span");
+                b.className = "card-disc-badge absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-[#DC2626] text-white shadow-md tracking-wide";
+                b.textContent = `${Math.round(((Number(vp.price) - eff) / Number(vp.price)) * 100)}% OFF`;
+                imgWrap.appendChild(b);
+              }
+            }
+          }
+          return;
+        }
+
         const qvBtn = e.target.closest(".qv-trigger");
         if (qvBtn) {
           openQuickView(qvBtn.dataset.id);
