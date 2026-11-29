@@ -176,6 +176,7 @@
             <input id="addDiscountPct" type="number" min="0" max="99" placeholder="Discount % (e.g. 20)" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-rose-50/40" />
             <input name="costPrice" type="number" min="0" placeholder="Buying / Cost Price (BDT, for Profit)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="stock" type="number" min="0" value="5" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <input name="displayOrder" type="number" min="1" placeholder="Position # (e.g. 1, 10)" title="Website display position (1 = first)" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-amber-50/40" />
             <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] cursor-pointer">
               <input name="isCombo" type="checkbox" class="accent-[#1F1D1A]" />
               <span>Combo Offer?</span>
@@ -228,6 +229,7 @@
                   <th class="px-4 py-3">Product</th>
                   <th class="px-4 py-3">Category</th>
                   <th class="px-4 py-3">Price</th>
+                  <th class="px-4 py-3">Pos #</th>
                   <th class="px-4 py-3">Stock</th>
                   <th class="px-4 py-3">Action</th>
                 </tr>
@@ -605,6 +607,42 @@
               <button id="addCustomBlockBtn" type="button" class="px-3 py-1.5 rounded-full bg-[#1F1D1A] text-white text-xs font-semibold hover:bg-[#36322D]">+ Add Custom Section</button>
             </div>
             <div id="customBlocksManager" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+
+          <div class="pt-4 border-t border-[#EFE8D8] space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-semibold text-sm text-[#1F1D1A]">SEO &amp; Google Search Console</h3>
+                <p class="text-[11px] text-[#645E56]">Google সার্চ ও Facebook শেয়ারের জন্য টাইটেল, বিবরণ, কিওয়ার্ড এবং Search Console ভেরিফিকেশন কোড সেট করুন।</p>
+              </div>
+              <div class="flex items-center gap-2 text-[11px]">
+                <a href="/sitemap.xml" target="_blank" class="px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] font-semibold hover:bg-[#EFE8D8]">sitemap.xml ↗</a>
+                <a href="/robots.txt" target="_blank" class="px-2.5 py-1 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] font-semibold hover:bg-[#EFE8D8]">robots.txt ↗</a>
+                <a href="https://search.google.com/search-console" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Search Console →</a>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[#645E56] mb-1">SEO Page Title</label>
+                <input name="seoTitle" type="text" placeholder="Aureva — Authentic Korean Skincare & Personalized Routine in Bangladesh" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+              </div>
+              <div>
+                <label class="block text-[#645E56] mb-1">Google Search Console Verification Code</label>
+                <input name="googleSiteVerification" type="text" placeholder="Paste verification code or meta tag..." class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-[#645E56] mb-1">SEO Meta Description</label>
+                <textarea name="seoDescription" rows="2" placeholder="Shop 100% authentic Korean skincare in Bangladesh. COSRX, SKIN1004, Beauty of Joseon, ANUA & more..." class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]"></textarea>
+              </div>
+              <div>
+                <label class="block text-[#645E56] mb-1">SEO Keywords</label>
+                <input name="seoKeywords" type="text" placeholder="Korean skincare Bangladesh, COSRX, SKIN1004, Beauty of Joseon..." class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+              </div>
+              <div>
+                <label class="block text-[#645E56] mb-1">Social Share Image URL (OG Image)</label>
+                <input name="seoOgImage" type="text" placeholder="/assets/hero.jpg or https://..." class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+              </div>
+            </div>
           </div>
 
           <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Save Frontend Changes</button>
@@ -994,6 +1032,10 @@
           <input name="stock" type="number" min="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
         </div>
         <div>
+          <label class="block text-[#645E56] mb-1">Display Position # (1 = First)</label>
+          <input name="displayOrder" type="number" min="1" placeholder="e.g. 1 or 10 (blank = default)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3] bg-amber-50/40" />
+        </div>
+        <div>
           <label class="block text-[#645E56] mb-1">Regular Price (BDT)</label>
           <input name="price" type="number" min="1" required class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
         </div>
@@ -1218,6 +1260,7 @@
             <td class="px-4 py-3"><p class="font-semibold">${p.name}</p><p class="text-[#645E56]">${p.brand} ${p.size ? '• ' + p.size : ''}</p></td>
             <td class="px-4 py-3">${p.category}</td>
             <td class="px-4 py-3 font-bold">${p.offerPrice && p.offerPrice < p.price ? `<span class="text-emerald-700">৳${Number(p.offerPrice).toLocaleString()}</span> <span class="line-through text-[#645E56] font-normal">৳${Number(p.price).toLocaleString()}</span>` : `৳${Number(p.price || 0).toLocaleString()}`}${p.isCombo ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px]">${p.comboTag || "Combo"}</span>` : ""}</td>
+            <td class="px-3 py-3"><input type="number" min="1" value="${p.displayOrder || ""}" placeholder="-" data-pos-id="${p.id}" class="prod-pos-inp w-14 px-2 py-1 rounded-lg border border-[#DFD5C3] text-center text-xs bg-[#FAF7F2]" title="Set website position (1, 10...)" /></td>
             <td class="px-4 py-3">${Number(p.stock) <= 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">Out (0)</span>` : (Number(p.stock) <= 2 ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">Low (${p.stock})</span>` : p.stock)}</td>
             <td class="px-4 py-3">
               <div class="flex items-center gap-1.5">
@@ -1246,6 +1289,20 @@
             if (prod) openEditProductModal(prod);
           });
         });
+        document.querySelectorAll(".prod-pos-inp").forEach(inp => {
+          inp.addEventListener("change", async () => {
+            const id = inp.getAttribute("data-pos-id");
+            const val = inp.value.trim();
+            const r = await fetch(`/api/products/${encodeURIComponent(id)}?key=${encodeURIComponent(adminKey)}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ displayOrder: val ? Number(val) : null })
+            });
+            if (r.ok) showToast(val ? `Position #${val} saved!` : "Position reset to default!");
+            else showToast("Failed to update position.");
+          });
+        });
+
         document.querySelectorAll(".edit-imgs-btn").forEach(btn => {
           btn.addEventListener("click", () => {
             const id = btn.getAttribute("data-edit-imgs");
@@ -1890,6 +1947,7 @@
       f.elements.namedItem("category").value = prod.category || "Serum";
       f.elements.namedItem("size").value = prod.size || "";
       f.elements.namedItem("stock").value = prod.stock ?? 0;
+      if (f.elements.namedItem("displayOrder")) f.elements.namedItem("displayOrder").value = prod.displayOrder || "";
       f.elements.namedItem("price").value = prod.price || "";
       f.elements.namedItem("offerPrice").value = prod.offerPrice || "";
       if (f.elements.namedItem("costPrice")) f.elements.namedItem("costPrice").value = prod.costPrice || "";

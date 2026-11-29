@@ -1123,10 +1123,20 @@
         if (!groupMap.has(gk)) groupMap.set(gk, []);
         groupMap.get(gk).push(item);
       });
-      const groupedList = Array.from(groupMap.values()).map(variants => {
+      let groupedList = Array.from(groupMap.values()).map(variants => {
         variants.sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
-        return { primary: variants[0], variants };
+        const minOrder = Math.min(...variants.map(v => (Number(v.displayOrder) > 0 ? Number(v.displayOrder) : 999999)));
+        return { primary: variants[0], variants, minOrder };
       });
+      if (state.sort === "featured") {
+        const pinned = groupedList.filter(g => g.minOrder < 999999).sort((a, b) => a.minOrder - b.minOrder);
+        const unpinned = groupedList.filter(g => g.minOrder >= 999999);
+        pinned.forEach(g => {
+          const targetIdx = Math.min(unpinned.length, Math.max(0, g.minOrder - 1));
+          unpinned.splice(targetIdx, 0, g);
+        });
+        groupedList = unpinned;
+      }
       countEl.textContent = (state.category !== "All" || state.brand !== "All" || state.search.trim() !== "")
         ? `Showing ${groupedList.length} ${groupedList.length === 1 ? "item" : "items"} matching your selection`
         : `Curated K-Beauty Essentials • ${groupedList.length} Items`;
