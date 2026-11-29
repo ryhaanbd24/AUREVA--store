@@ -19,6 +19,7 @@ const DEFAULT_PRODUCTS_FILE = path.join(DATA_DIR, "default-products.json");
 const SITE_CONFIG_FILE = path.join(DATA_DIR, "site-config.json");
 const COUPONS_FILE = path.join(DATA_DIR, "coupons.json");
 const CUSTOMERS_FILE = path.join(DATA_DIR, "customers.json");
+const VISITORS_FILE = path.join(DATA_DIR, "visitors.json");
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -43,7 +44,8 @@ const REDIS_MAP = {
   [PRODUCTS_FILE]: "aureva:products",
   [SITE_CONFIG_FILE]: "aureva:site_config",
   [COUPONS_FILE]: "aureva:coupons",
-  [CUSTOMERS_FILE]: "aureva:customers"
+  [CUSTOMERS_FILE]: "aureva:customers",
+  [VISITORS_FILE]: "aureva:visitors"
 };
 
 function hasUpstash() {
@@ -212,7 +214,11 @@ app.get(["/", "/index.html"], (req, res) => {
       .replace('<link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />', `<link id="siteFavicon" rel="icon" href="${safeFav}" />`)
       .replace('<link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />', `<link id="siteAppleIcon" rel="apple-touch-icon" href="${safeFav}" />`);
   }
-  const bootScript = `<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
+  const gaId = String(getSettings().GA_MEASUREMENT_ID || "").trim();
+  const gaScript = /^G-[A-Z0-9]+$/i.test(gaId)
+    ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');</script>`
+    : "";
+  const bootScript = `${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
   const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
   res.type("html").send(out);
 });
@@ -345,7 +351,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v48",
+    build: "v50",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -515,13 +521,174 @@ app.patch("/api/products/:id/images", (req, res) => {
   res.json({ status: "success", product: products[idx] });
 });
 
+function getBrandSkuPrefix(brand) {
+  const brandMap = {
+    "cosrx": "COS", "skin1004": "SKI", "beauty of joseon": "BOJ", "anua": "ANU",
+    "aplb": "APL", "the face shop": "TFS", "i'm from": "IMF", "im from": "IMF",
+    "dr. althea": "ALH", "dr althea": "ALH", "ksecret": "KSC", "arencia": "ARE", "nella": "NEL"
+  };
+  const cb = String(brand || "").trim().toLowerCase();
+  return brandMap[cb] || cb.replace(/[^a-z0-9]/g, "").slice(0, 3).toUpperCase() || "GEN";
+}
+
+function skuNumOf(id) {
+  const m = String(id || "").match(/(\d+)$/);
+  return m ? parseInt(m[1], 10) : 999999;
+}
+
 app.delete("/api/products/:id", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
 
-  const products = getProducts().filter(p => p.id !== req.params.id);
-  writeJson(PRODUCTS_FILE, products);
-  res.json({ status: "success" });
+  const remaining = getProducts().filter(p => p.id !== req.params.id);
+  remaining.sort((a, b) => skuNumOf(a.id) - skuNumOf(b.id));
+
+  const idMap = {};
+  remaining.forEach((p, idx) => {
+    const oldId = p.id;
+    const prefix = getBrandSkuPrefix(p.brand);
+    const newId = `AUR-${prefix}-${String(idx + 1).padStart(3, "0")}`;
+    p.id = newId;
+    if (oldId && oldId !== newId) idMap[oldId] = newId;
+  });
+  writeJson(PRODUCTS_FILE, remaining);
+
+  if (Object.keys(idMap).length > 0) {
+    // Update site-config references (heroImages & routineOverrides)
+    const cfg = readJson(SITE_CONFIG_FILE, {});
+    let cfgChanged = false;
+    if (Array.isArray(cfg.heroImages)) {
+      cfg.heroImages.forEach(slide => {
+        if (slide && typeof slide === "object" && slide.productId && idMap[slide.productId]) {
+          slide.productId = idMap[slide.productId];
+          cfgChanged = true;
+        }
+      });
+    }
+    if (cfg.routineOverrides && typeof cfg.routineOverrides === "object") {
+      Object.keys(cfg.routineOverrides).forEach(rk => {
+        const val = cfg.routineOverrides[rk];
+        if (typeof val === "string" && idMap[val]) {
+          cfg.routineOverrides[rk] = idMap[val];
+          cfgChanged = true;
+        } else if (Array.isArray(val)) {
+          cfg.routineOverrides[rk] = val.map(v => idMap[v] || v);
+          cfgChanged = true;
+        }
+      });
+    }
+    if (cfgChanged) writeJson(SITE_CONFIG_FILE, cfg);
+
+    // Update orders item IDs
+    const orders = readJson(ORDERS_FILE, []);
+    let ordersChanged = false;
+    orders.forEach(o => {
+      if (Array.isArray(o.items)) {
+        o.items.forEach(it => {
+          if (it.id && idMap[it.id]) { it.id = idMap[it.id]; ordersChanged = true; }
+          if (it.productId && idMap[it.productId]) { it.productId = idMap[it.productId]; ordersChanged = true; }
+        });
+      }
+    });
+    if (ordersChanged) writeJson(ORDERS_FILE, orders);
+  }
+
+  res.json({ status: "success", resequenced: true, idMap });
+});
+
+// Visitor Tracking & Analytics
+function getDhakaDateStr(d = new Date()) {
+  const dhaka = new Date(d.getTime() + 6 * 60 * 60 * 1000);
+  return dhaka.toISOString().slice(0, 10);
+}
+
+function classifyReferrer(ref) {
+  const r = String(ref || "").toLowerCase();
+  if (!r || r.includes("aureva")) return "Direct";
+  if (r.includes("facebook") || r.includes("fb.com") || r.includes("l.facebook")) return "Facebook";
+  if (r.includes("instagram") || r.includes("l.instagram")) return "Instagram";
+  if (r.includes("google.")) return "Google";
+  return "Other";
+}
+
+app.post("/api/track-visit", (req, res) => {
+  try {
+    const { referrer, isNewSession, device } = req.body || {};
+    const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {} });
+    if (!vData.daily || typeof vData.daily !== "object") vData.daily = {};
+    const day = getDhakaDateStr();
+    if (!vData.daily[day]) {
+      vData.daily[day] = { views: 0, unique: 0, mobile: 0, desktop: 0, sources: { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, Other: 0 } };
+    }
+    const bucket = vData.daily[day];
+    vData.totalViews = (Number(vData.totalViews) || 0) + 1;
+    bucket.views = (Number(bucket.views) || 0) + 1;
+    if (isNewSession) {
+      vData.totalUnique = (Number(vData.totalUnique) || 0) + 1;
+      bucket.unique = (Number(bucket.unique) || 0) + 1;
+    }
+    if (device === "mobile") bucket.mobile = (Number(bucket.mobile) || 0) + 1;
+    else bucket.desktop = (Number(bucket.desktop) || 0) + 1;
+
+    const srcName = classifyReferrer(referrer);
+    if (!bucket.sources) bucket.sources = {};
+    bucket.sources[srcName] = (Number(bucket.sources[srcName]) || 0) + 1;
+
+    // Keep last 90 days
+    const keys = Object.keys(vData.daily).sort();
+    if (keys.length > 90) {
+      keys.slice(0, keys.length - 90).forEach(k => delete vData.daily[k]);
+    }
+    writeJson(VISITORS_FILE, vData);
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: false });
+  }
+});
+
+app.get("/api/visitors/summary", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+
+  const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {} });
+  const daily = vData.daily || {};
+  const todayStr = getDhakaDateStr();
+  const monthPrefix = todayStr.slice(0, 7);
+
+  const todayBucket = daily[todayStr] || { views: 0, unique: 0, mobile: 0, desktop: 0, sources: {} };
+  let monthViews = 0, monthUnique = 0, mobileTotal = 0, desktopTotal = 0;
+  const sourcesTotal = { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, Other: 0 };
+
+  Object.entries(daily).forEach(([d, b]) => {
+    if (d.startsWith(monthPrefix)) {
+      monthViews += Number(b.views) || 0;
+      monthUnique += Number(b.unique) || 0;
+    }
+    mobileTotal += Number(b.mobile) || 0;
+    desktopTotal += Number(b.desktop) || 0;
+    if (b.sources) {
+      Object.entries(b.sources).forEach(([sk, sv]) => {
+        sourcesTotal[sk] = (sourcesTotal[sk] || 0) + (Number(sv) || 0);
+      });
+    }
+  });
+
+  const dailyList = Object.keys(daily).sort().reverse().slice(0, 14).map(d => ({
+    date: d,
+    views: Number(daily[d].views) || 0,
+    unique: Number(daily[d].unique) || 0,
+    mobile: Number(daily[d].mobile) || 0,
+    desktop: Number(daily[d].desktop) || 0
+  }));
+
+  res.json({
+    today: { views: Number(todayBucket.views) || 0, unique: Number(todayBucket.unique) || 0 },
+    month: { views: monthViews, unique: monthUnique },
+    overall: { views: Number(vData.totalViews) || 0, unique: Number(vData.totalUnique) || 0 },
+    devices: { mobile: mobileTotal, desktop: desktopTotal },
+    sources: sourcesTotal,
+    dailyList
+  });
 });
 
 
