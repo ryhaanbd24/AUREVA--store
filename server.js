@@ -252,20 +252,32 @@ Return ONLY valid JSON with these exact keys:
 }`;
 
   try {
-    const apiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
-      })
-    });
-    const json = await apiRes.json();
-    if (!apiRes.ok) {
-      return res.status(502).json({ error: json?.error?.message || "Gemini API error." });
+    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    let lastErr = "Gemini API error.";
+    let parsed = null;
+    for (const model of models) {
+      const apiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      const json = await apiRes.json();
+      if (!apiRes.ok) {
+        lastErr = json?.error?.message || `Model ${model} failed (${apiRes.status})`;
+        continue;
+      }
+      let rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      rawText = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+      const firstBrace = rawText.indexOf("{");
+      const lastBrace = rawText.lastIndexOf("}");
+      if (firstBrace !== -1 && lastBrace !== -1) rawText = rawText.slice(firstBrace, lastBrace + 1);
+      parsed = JSON.parse(rawText);
+      break;
     }
-    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(rawText);
+    if (!parsed) return res.status(502).json({ error: lastErr });
     res.json({ status: "success", data: parsed });
   } catch (err) {
     res.status(500).json({ error: err.message || "Failed to generate product details." });
@@ -277,7 +289,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v43",
+    build: "v45",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -351,6 +363,33 @@ app.post("/api/products", (req, res) => {
   }
 
   const products = getProducts();
+  const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const existingIdx = products.findIndex(p =>
+    norm(p.brand) === norm(brand) &&
+    norm(p.name) === norm(name) &&
+    norm(p.size) === norm(size)
+  );
+  if (existingIdx !== -1) {
+    const cur = products[existingIdx];
+    const addQty = Math.max(0, Number(stock ?? 1));
+    const parsedOffer = Number(offerPrice);
+    cur.stock = (Number(cur.stock) || 0) + addQty;
+    if (Number(price) > 0) cur.price = Number(price);
+    if (parsedOffer > 0) cur.offerPrice = parsedOffer;
+    if (Number(costPrice) > 0) cur.costPrice = Number(costPrice);
+    if (desc && String(desc).trim()) cur.desc = String(desc).trim();
+    if (ingredients && String(ingredients).trim()) cur.ingredients = String(ingredients).trim();
+    if (howToUse && String(howToUse).trim()) cur.howToUse = String(howToUse).trim();
+    if (skinType && String(skinType).trim()) cur.skinType = String(skinType).trim();
+    if (Array.isArray(images) && images.length > 0) {
+      cur.images = Array.from(new Set([...(Array.isArray(cur.images) ? cur.images : (cur.imageUrl ? [cur.imageUrl] : [])), ...images]));
+      if (!cur.imageUrl) cur.imageUrl = cur.images[0];
+    } else if (imageUrl && String(imageUrl).trim()) {
+      cur.imageUrl = String(imageUrl).trim();
+    }
+    writeJson(PRODUCTS_FILE, products);
+    return res.json({ status: "success", merged: true, product: cur });
+  }
   const parsedOffer = Number(offerPrice);
   const newProduct = {
     id: (customSku && String(customSku).trim() && !products.some(p => p.id.toUpperCase() === String(customSku).trim().toUpperCase())) ? String(customSku).trim().toUpperCase() : generateStructuredSku({ brand, name, size }, products),
@@ -371,7 +410,7 @@ app.post("/api/products", (req, res) => {
     howToUse: String(howToUse || "").trim(),
     skinType: String(skinType || "").trim()
   };
-  products.unshift(newProduct);
+  products.push(newProduct);
   writeJson(PRODUCTS_FILE, products);
   res.json({ status: "success", product: newProduct });
 });
@@ -690,14 +729,31 @@ app.get("/api/reports/summary", (req, res) => {
   let monthSales = 0, monthOrders = 0, monthProfit = 0;
   let totalSales = 0, totalCost = 0, deliveredCount = 0;
   let pendingOrders = 0, pendingSales = 0;
+  let cancelledCount = 0, cancelledSales = 0;
   const dailyMap = {};
   const monthlyMap = {};
   const deliveredOrders = [];
+  const cancelledOrders = [];
+  const topProdMap = {};
 
   orders.forEach(o => {
     const rev = Number(o.total) || 0;
+    const isCanc = String(o.deliveryStatus || "").toUpperCase() === "CANCELLED" || /cancel|return/i.test(String(o.courier?.liveStatus || o.courier?.status || ""));
     if (!isOrderDelivered(o)) {
-      if (String(o.deliveryStatus || "").toUpperCase() !== "CANCELLED") {
+      if (isCanc) {
+        cancelledCount++;
+        cancelledSales += rev;
+        cancelledOrders.push({
+          orderRef: o.orderRef,
+          date: toDhakaDate(o.createdAt),
+          name: o.name,
+          phone: o.phone,
+          courier: o.courier?.provider || o.paymentMethod,
+          trackingCode: o.courier?.trackingCode || "-",
+          status: o.courier?.liveStatus || o.courier?.status || "CANCELLED",
+          sales: rev
+        });
+      } else {
         pendingOrders++;
         pendingSales += rev;
       }
@@ -723,6 +779,14 @@ app.get("/api/reports/summary", (req, res) => {
     monthlyMap[mKey] = monthlyMap[mKey] || { period: mKey, orders: 0, sales: 0, cost: 0, profit: 0 };
     monthlyMap[mKey].orders++; monthlyMap[mKey].sales += rev; monthlyMap[mKey].cost += ordCost; monthlyMap[mKey].profit += ordProfit;
 
+    if (Array.isArray(o.items)) {
+      o.items.forEach(it => {
+        const key = it.id || it.name || "Unknown";
+        if (!topProdMap[key]) topProdMap[key] = { id: it.id || "", name: it.name || key, qty: 0, revenue: 0 };
+        topProdMap[key].qty += Number(it.qty) || 1;
+        topProdMap[key].revenue += Number(it.lineTotal) || ((Number(it.price) || 0) * (Number(it.qty) || 1));
+      });
+    }
     deliveredOrders.push({
       orderRef: o.orderRef,
       date: dKey,
@@ -745,7 +809,10 @@ app.get("/api/reports/summary", (req, res) => {
     month: { orders: monthOrders, sales: monthSales, profit: monthProfit },
     overall: { orders: deliveredCount, sales: totalSales, cost: totalCost, profit: totalSales - totalCost },
     pending: { orders: pendingOrders, sales: pendingSales },
+    cancelled: { orders: cancelledCount, sales: cancelledSales },
     deliveredOrders,
+    cancelledOrders,
+    topProducts: Object.values(topProdMap).sort((a, b) => b.qty - a.qty).slice(0, 10),
     lowStock,
     daily,
     monthly
