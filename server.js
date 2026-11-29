@@ -252,11 +252,16 @@ Return ONLY valid JSON with these exact keys:
 }`;
 
   try {
-    const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-    let lastErr = "Gemini API error.";
-    let parsed = null;
-    for (const model of models) {
-      const apiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const preferredModels = [
+      "gemini-3.8-flash",
+      "gemini-3.6-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-2.5-flash"
+    ];
+
+    async function callGeminiModel(modelName) {
+      const apiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -266,17 +271,47 @@ Return ONLY valid JSON with these exact keys:
       });
       const json = await apiRes.json();
       if (!apiRes.ok) {
-        lastErr = json?.error?.message || `Model ${model} failed (${apiRes.status})`;
-        continue;
+        return { ok: false, status: apiRes.status, error: json?.error?.message || `Model ${modelName} failed (${apiRes.status})` };
       }
       let rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       rawText = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
       const firstBrace = rawText.indexOf("{");
       const lastBrace = rawText.lastIndexOf("}");
       if (firstBrace !== -1 && lastBrace !== -1) rawText = rawText.slice(firstBrace, lastBrace + 1);
-      parsed = JSON.parse(rawText);
-      break;
+      return { ok: true, data: JSON.parse(rawText) };
     }
+
+    let lastErr = "Gemini API error.";
+    let parsed = null;
+    for (const model of preferredModels) {
+      const attempt = await callGeminiModel(model);
+      if (attempt.ok) { parsed = attempt.data; break; }
+      lastErr = attempt.error;
+      // Stop immediately on invalid API key / auth error
+      if (attempt.status === 400 && /API key|API_KEY_INVALID/i.test(lastErr)) break;
+      if (attempt.status === 401 || attempt.status === 403) break;
+    }
+
+    // Dynamic fallback: query ListModels if preferred hardcoded models all failed
+    if (!parsed && !/API key|API_KEY_INVALID/i.test(lastErr)) {
+      try {
+        const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (listRes.ok) {
+          const listJson = await listRes.json();
+          const candidates = (listJson.models || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+            .map(m => String(m.name || "").replace(/^models\//, ""))
+            .filter(name => name && !preferredModels.includes(name) && /gemini/i.test(name) && !/tts|live|image|vision|embedding|audio|robotics/i.test(name));
+          candidates.sort((a, b) => (/flash/i.test(b) ? 1 : 0) - (/flash/i.test(a) ? 1 : 0));
+          for (const model of candidates.slice(0, 5)) {
+            const attempt = await callGeminiModel(model);
+            if (attempt.ok) { parsed = attempt.data; break; }
+            lastErr = attempt.error;
+          }
+        }
+      } catch {}
+    }
+
     if (!parsed) return res.status(502).json({ error: lastErr });
     res.json({ status: "success", data: parsed });
   } catch (err) {
@@ -289,7 +324,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v45",
+    build: "v46",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
