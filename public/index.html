@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aureva — Authentic Korean Skincare &amp; Personalized Routine</title>
+  <link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />
+  <link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2547,6 +2549,12 @@
         window.__aurevaCfg = cfg;
         window.__aurevaApply = applySiteConfig;
         if (!cfg || typeof cfg !== "object") return;
+        if (cfg.faviconUrl) {
+          const favEl = document.getElementById("siteFavicon");
+          const appEl = document.getElementById("siteAppleIcon");
+          if (favEl) favEl.href = cfg.faviconUrl;
+          if (appEl) appEl.href = cfg.faviconUrl;
+        }
         renderCustomBlocks(cfg);
 
         if (Array.isArray(cfg.heroImages) && cfg.heroImages.length > 0) {

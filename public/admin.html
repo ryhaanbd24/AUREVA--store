@@ -246,6 +246,20 @@
             <label class="block text-[#645E56] mb-1">Top Announcement Bar Text</label>
             <input name="announcement" type="text" placeholder="100% Authentic K-Beauty • Cash on Delivery Across Bangladesh" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
           </div>
+          <div class="p-4 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] space-y-2.5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <label class="block font-semibold text-[#1F1D1A]">Site Favicon (Browser Tab Icon)</label>
+                <p class="text-[11px] text-[#645E56]">ব্রাউজার ট্যাব ও গুগল সার্চে দেখানোর জন্য ছোট স্কয়ার আইকন আপলোড করুন বা URL দিন (অটো 128×128 px হবে)।</p>
+              </div>
+              <img id="faviconPreviewImg" src="/assets/hero.jpg" alt="Favicon" class="w-10 h-10 rounded-lg object-cover border border-[#DFD5C3] bg-white shrink-0" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <input id="faviconUrlInput" name="faviconUrl" type="text" placeholder="Paste favicon image URL or upload below..." class="sm:col-span-6 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white" />
+              <input id="faviconFileInput" type="file" accept="image/*" class="sm:col-span-4 text-[11px] file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#1F1D1A] file:text-white file:text-xs cursor-pointer" />
+              <button id="clearFaviconBtn" type="button" class="sm:col-span-2 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white text-[#645E56] hover:bg-red-50 hover:text-red-700 font-semibold">Reset</button>
+            </div>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-[#645E56] mb-1">Hero Kicker / Subtitle</label>
@@ -1157,6 +1171,8 @@
           customBlocksList = Array.isArray(siteCfg.customBlocks) ? siteCfg.customBlocks.slice() : [];
           renderCustomBlocksManager();
           syncCustomCategoryDropdowns(siteCfg.customCategories || "");
+          const favPrev = document.getElementById("faviconPreviewImg");
+          if (favPrev) favPrev.src = siteCfg.faviconUrl || "/assets/hero.jpg";
         }
 
         if (reportData) {
@@ -1264,6 +1280,44 @@
       adminKey = document.getElementById("loginKeyInput").value.trim();
       const ok = await loadDashboard();
       if (ok) { try { localStorage.setItem("aureva_admin_key", adminKey); } catch {} }
+    });
+
+    document.getElementById("faviconUrlInput")?.addEventListener("input", (e) => {
+      const favPrev = document.getElementById("faviconPreviewImg");
+      if (favPrev) favPrev.src = e.target.value.trim() || "/assets/hero.jpg";
+    });
+    document.getElementById("clearFaviconBtn")?.addEventListener("click", () => {
+      const inp = document.getElementById("faviconUrlInput");
+      const fileInp = document.getElementById("faviconFileInput");
+      const favPrev = document.getElementById("faviconPreviewImg");
+      if (inp) inp.value = "";
+      if (fileInp) fileInp.value = "";
+      if (favPrev) favPrev.src = "/assets/hero.jpg";
+    });
+    document.getElementById("faviconFileInput")?.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement("canvas");
+          c.width = 128; c.height = 128;
+          const ctx = c.getContext("2d");
+          const size = Math.min(img.width, img.height);
+          const sx = (img.width - size) / 2;
+          const sy = (img.height - size) / 2;
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, 128, 128);
+          const dataUrl = c.toDataURL("image/png");
+          const inp = document.getElementById("faviconUrlInput");
+          const favPrev = document.getElementById("faviconPreviewImg");
+          if (inp) inp.value = dataUrl;
+          if (favPrev) favPrev.src = dataUrl;
+          showToast("Favicon ready! Click 'Save Frontend Changes' to apply.");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
