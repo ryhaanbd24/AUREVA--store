@@ -89,6 +89,15 @@
             <button id="refreshBtn" class="text-xs px-3 py-1 rounded-full bg-[#1F1D1A] text-white">Refresh</button>
           </div>
         </div>
+        <div class="px-5 py-2.5 bg-white border-b border-[#E6DEC8] flex flex-wrap items-center gap-2 text-xs">
+          <input id="adminOrderSearch" type="text" placeholder="Search Order Ref, Customer, Phone..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-[#DFD5C3]" />
+          <select id="adminOrderStatusFilter" class="px-3 py-1.5 rounded-xl border border-[#DFD5C3] bg-white">
+            <option value="all">All Orders</option>
+            <option value="pending">Pending / In-Transit</option>
+            <option value="delivered">Successful Deliveries</option>
+            <option value="cancelled">Cancelled / Returned</option>
+          </select>
+        </div>
         <div class="px-5 py-2.5 bg-[#FAF7F2] border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3 text-xs">
           <label class="inline-flex items-center gap-2 font-semibold cursor-pointer">
             <input id="selectAllOrdersCb" type="checkbox" class="accent-[#1F1D1A]" />
@@ -165,6 +174,7 @@
               <span class="text-[11px] text-[#463E38]">Type Product Name &amp; Brand above, then auto-fill with AI (or fill manually below):</span>
               <button id="aiAutofillAddBtn" type="button" class="px-4 py-1.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D] text-xs">✨ Auto-Fill with Gemini AI</button>
             </div>
+<div id="aiAutofillStatus" class="hidden sm:col-span-3 text-xs font-medium px-2"></div>
             <div id="aiRoutineSuggestion" class="hidden sm:col-span-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2"></div>
             <textarea name="desc" rows="2" placeholder="Short description..." class="sm:col-span-3 px-3 py-2 rounded-xl border border-[#DFD5C3]"></textarea>
             <textarea name="ingredients" rows="2" placeholder="Key Ingredients (e.g. Niacinamide 10%, TXA 4%, Centella...)" class="sm:col-span-3 px-3 py-2 rounded-xl border border-[#DFD5C3]"></textarea>
@@ -177,8 +187,9 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
-          <div class="px-5 py-4 border-b border-[#E6DEC8]">
+          <div class="px-5 py-4 border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-semibold text-sm">All Store Products</h2>
+            <input id="adminProdSearch" type="text" placeholder="Search SKU, Name, Brand..." class="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-[#DFD5C3] text-xs" />
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
@@ -545,6 +556,14 @@
             </div>
           </div>
 
+                    <div class="pt-3 border-t border-[#EFE8D8] space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold text-sm text-[#1F1D1A]">Custom Header / Body / Footer Blocks (Add &amp; Delete)</h3>
+              <button id="addCustomBlockBtn" type="button" class="px-3 py-1.5 rounded-full bg-[#1F1D1A] text-white text-xs font-semibold hover:bg-[#36322D]">+ Add Custom Section</button>
+            </div>
+            <div id="customBlocksManager" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+
           <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Save Frontend Changes</button>
         </form>
       </section>
@@ -561,7 +580,7 @@
             <button id="exportSalesCsvBtn" type="button" class="px-4 py-2 rounded-full border border-[#DFD5C3] font-semibold hover:bg-[#F2ECE1]">Export CSV</button>
           </div>
         </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div class="bg-white p-4 rounded-2xl border border-[#E6DEC8]">
             <p class="text-xs text-[#645E56]">Today's Sales</p>
             <p id="repTodaySales" class="text-2xl font-bold mt-1">৳0</p>
@@ -581,6 +600,11 @@
             <p class="text-xs text-[#645E56]">Low Stock Alerts (&le; 2)</p>
             <p id="repLowStockCount" class="text-2xl font-bold text-rose-600 mt-1">0</p>
             <p class="text-[11px] text-[#645E56] mt-0.5">Need restock</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-[#E6DEC8]">
+            <p class="text-xs text-[#645E56]">Cancelled / Returned</p>
+            <p id="repCancelledCount" class="text-2xl font-bold text-rose-700 mt-1">0</p>
+            <p id="repCancelledSales" class="text-[11px] text-[#645E56] mt-0.5">৳0 excluded</p>
           </div>
         </div>
 
@@ -629,9 +653,11 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
-          <div class="px-5 py-4 border-b border-[#E6DEC8] flex items-center justify-between">
-            <h2 class="font-semibold text-sm">Complete Delivered Orders Sales Ledger</h2>
-            <span id="repDeliveredCountBadge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">0 Delivered</span>
+          <div class="px-5 py-4 border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="ledgerDeliveredTabBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-700 text-white text-xs font-semibold">Successful Deliveries (<span id="repDeliveredCountBadge">0</span>)</button>
+              <button id="ledgerCancelledTabBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#F2ECE1] text-[#1F1D1A] text-xs font-semibold">Cancelled / Returned (<span id="repCancelledTabCount">0</span>)</button>
+            </div>
           </div>
           <div class="overflow-x-auto max-h-96 overflow-y-auto">
             <table class="w-full text-left text-xs">
@@ -647,6 +673,18 @@
                 </tr>
               </thead>
               <tbody id="repDeliveredLedgerBody" class="divide-y divide-[#EFE8D8]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
+          <div class="px-5 py-4 border-b border-[#E6DEC8]"><h2 class="font-semibold text-sm">Top Selling Products (Delivered Orders)</h2></div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F2ECE1] text-[#645E56] uppercase">
+                <tr><th class="px-4 py-2.5">SKU</th><th class="px-4 py-2.5">Product</th><th class="px-4 py-2.5">Units Sold</th><th class="px-4 py-2.5">Revenue</th></tr>
+              </thead>
+              <tbody id="repTopProductsBody" class="divide-y divide-[#EFE8D8]"></tbody>
             </table>
           </div>
         </div>
@@ -981,7 +1019,7 @@
                 <span class="inline-block px-2 py-0.5 rounded-full font-medium ${o.paymentStatus === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${o.paymentMethod} • ${o.paymentStatus}</span>
                 <div>${String(o.deliveryStatus || "").toUpperCase() === "DELIVERED" || (o.courier && /delivered/i.test(String(o.courier.status || "")) && !/partial|cancel|return/i.test(String(o.courier.status || "")))
                   ? '<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-semibold">DELIVERED</span>'
-                  : `<button type="button" data-mark-deliv="${o.orderRef}" class="mark-deliv-btn px-2 py-0.5 rounded-full border border-[#DFD5C3] text-[10px] font-medium hover:bg-emerald-50">Confirm Delivered</button>`}</div>
+                  : `<button type="button" data-mark-deliv="${o.orderRef}" class="mark-deliv-btn px-2 py-0.5 rounded-full border border-[#DFD5C3] text-[10px] font-medium hover:bg-emerald-50">Confirm Delivered</button> <button type="button" data-mark-cancel="${o.orderRef}" class="mark-cancel-btn px-2 py-0.5 rounded-full border border-rose-200 text-rose-700 text-[10px] font-medium hover:bg-rose-50">Cancel</button>`}</div>
               </td>
               <td class="px-4 py-3">${o.courier ? (() => {
                 const tc = o.courier.trackingCode || "";
@@ -1044,7 +1082,12 @@
         });
 
         const productsBody = document.getElementById("productsBody");
-        productsBody.innerHTML = products.map(p => `
+        const sortedProducts = [...products].sort((a, b) => {
+          const na = Number((String(a.id || "").match(/(\d+)$/) || [0, 999999])[1]);
+          const nb = Number((String(b.id || "").match(/(\d+)$/) || [0, 999999])[1]);
+          return nb - na;
+        });
+        productsBody.innerHTML = sortedProducts.map(p => `
           <tr class="hover:bg-[#FAF7F2]">
             <td class="px-4 py-3 font-mono text-[11px]">${p.id}</td>
             <td class="px-4 py-3"><p class="font-semibold">${p.name}</p><p class="text-[#645E56]">${p.brand} ${p.size ? '• ' + p.size : ''}</p></td>
@@ -1111,6 +1154,9 @@
           renderExploreCatsManager();
           routineOverridesMap = (siteCfg.routineOverrides && typeof siteCfg.routineOverrides === "object") ? { ...siteCfg.routineOverrides } : {};
           syncRoutineManagerUi();
+          customBlocksList = Array.isArray(siteCfg.customBlocks) ? siteCfg.customBlocks.slice() : [];
+          renderCustomBlocksManager();
+          syncCustomCategoryDropdowns(siteCfg.customCategories || "");
         }
 
         if (reportData) {
@@ -1125,11 +1171,18 @@
           window.__repData = reportData;
           const pend = reportData.pending || { orders: 0, sales: 0 };
           document.getElementById("repPendingNote").textContent = `Only confirmed delivered orders are counted in sales & profit. Pending / In-transit: ${pend.orders} orders (৳${Number(pend.sales || 0).toLocaleString()})`;
+                    const canc = reportData.cancelled || { orders: 0, sales: 0 };
+          document.getElementById("repCancelledCount").textContent = canc.orders || 0;
+          document.getElementById("repCancelledSales").textContent = `৳${Number(canc.sales || 0).toLocaleString()} excluded`;
           const delivRows = reportData.deliveredOrders || [];
-          document.getElementById("repDeliveredCountBadge").textContent = `${delivRows.length} Delivered`;
-          document.getElementById("repDeliveredLedgerBody").innerHTML = delivRows.length === 0
-            ? '<tr><td colspan="7" class="px-4 py-6 text-center text-[#645E56]">No confirmed delivered orders yet. Use "Sync Courier Delivery Statuses" or "Confirm Delivered" on an order.</td></tr>'
-            : delivRows.map(d => `<tr><td class="px-4 py-2.5">${d.date}</td><td class="px-4 py-2.5 font-semibold">${d.orderRef}</td><td class="px-4 py-2.5">${d.name} (${d.phone})</td><td class="px-4 py-2.5">${d.courier} • ${d.trackingCode}</td><td class="px-4 py-2.5 font-semibold">৳${Number(d.sales).toLocaleString()}</td><td class="px-4 py-2.5 text-[#645E56]">৳${Number(d.cost).toLocaleString()}</td><td class="px-4 py-2.5 font-bold ${d.profit >= 0 ? "text-emerald-700" : "text-rose-600"}">৳${Number(d.profit).toLocaleString()}</td></tr>`).join("");
+          const cancRows = reportData.cancelledOrders || [];
+          document.getElementById("repDeliveredCountBadge").textContent = delivRows.length;
+          document.getElementById("repCancelledTabCount").textContent = cancRows.length;
+          renderSalesLedger();
+          const topRows = reportData.topProducts || [];
+          document.getElementById("repTopProductsBody").innerHTML = topRows.length === 0
+            ? '<tr><td colspan="4" class="px-4 py-6 text-center text-[#645E56]">No delivered sales yet.</td></tr>'
+            : topRows.map(tp => `<tr><td class="px-4 py-2.5 font-mono text-[11px]">${tp.id || "-"}</td><td class="px-4 py-2.5 font-medium">${tp.name}</td><td class="px-4 py-2.5 font-bold">${tp.qty}</td><td class="px-4 py-2.5 font-semibold">৳${Number(tp.revenue).toLocaleString()}</td></tr>`).join("");
           renderRepBreakdown("daily");
           document.getElementById("repLowStockBody").innerHTML = lowList.length === 0
             ? '<tr><td colspan="3" class="px-4 py-6 text-center text-[#645E56]">All products are well stocked!</td></tr>'
@@ -1173,6 +1226,17 @@
               body: JSON.stringify({ deliveryStatus: "DELIVERED" })
             });
             if (res.ok) { showToast(`${ref} confirmed as Delivered!`); loadDashboard(); }
+          });
+        });
+        document.querySelectorAll(".mark-cancel-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const ref = btn.dataset.markCancel;
+            const res = await fetch(`/api/orders/${encodeURIComponent(ref)}/delivery-status?key=${encodeURIComponent(adminKey)}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ deliveryStatus: "CANCELLED" })
+            });
+            if (res.ok) { showToast(`${ref} marked as Cancelled.`); loadDashboard(); }
           });
         });
 
@@ -1245,6 +1309,8 @@
     let heroImagesList = [];
     let exploreCategoriesList = [];
     let routineOverridesMap = {};
+    let customBlocksList = [];
+    let activeLedgerMode = "delivered";
 
     function compressImageFile(file, maxW = 1000) {
       return new Promise((resolve) => {
@@ -1519,7 +1585,8 @@
         e.target.reset();
         prodImagesList = [];
         renderImgPreviewList("prodMultiImagesPreview", [], () => {});
-        showToast("New product added to store!");
+        const addData = await res.json().catch(() => ({}));
+        showToast(addData.merged ? `Added stock to existing SKU: ${addData.product?.id}` : `Added new product (${addData.product?.id || "OK"})!`);
         loadDashboard();
       } else {
         showToast("Failed to add product.");
@@ -1546,6 +1613,7 @@
       payload.heroImages = heroImagesList.slice();
       if (exploreCategoriesList.length > 0) payload.exploreCategories = exploreCategoriesList.slice();
       if (Object.keys(routineOverridesMap).length > 0) payload.routineOverrides = routineOverridesMap;
+      payload.customBlocks = customBlocksList.slice();
       const res = await fetch(`/api/site-config?key=${encodeURIComponent(adminKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1666,12 +1734,17 @@
       const f = document.getElementById("addProductForm");
       const skuInp = document.getElementById("addProdSkuInput");
       if (!f || !skuInp) return;
-      const preview = computePreviewSku(
-        f.elements.namedItem("brand")?.value,
-        f.elements.namedItem("name")?.value,
-        f.elements.namedItem("size")?.value
-      );
-      skuInp.placeholder = `Auto SKU: ${preview}`;
+      const b = f.elements.namedItem("brand")?.value || "";
+      const n = f.elements.namedItem("name")?.value || "";
+      const s = f.elements.namedItem("size")?.value || "";
+      const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const match = (window.__adminProducts || []).find(p => norm(p.brand) === norm(b) && norm(p.name) === norm(n) && norm(p.size) === norm(s));
+      if (match) {
+        skuInp.placeholder = `Existing SKU: ${match.id} (+Stock)`;
+      } else {
+        const preview = computePreviewSku(b, n, s);
+        skuInp.placeholder = `Auto SKU: ${preview}`;
+      }
     }
 
     ["name", "brand", "size"].forEach(field => {
@@ -1748,10 +1821,14 @@
           body: JSON.stringify({ name, brand, category, size })
         });
         const json = await res.json();
+        const stEl = document.getElementById("aiAutofillStatus");
         if (!res.ok || !json.data) {
-          showToast(json.error || "AI Auto-Fill failed.");
+          const msg = json.error || "AI Auto-Fill failed.";
+          if (stEl) { stEl.textContent = msg; stEl.className = "sm:col-span-3 text-xs font-medium px-2 text-rose-600"; }
+          showToast(msg);
           return;
         }
+        if (stEl) { stEl.textContent = "AI Auto-Fill completed! Review or edit any field below."; stEl.className = "sm:col-span-3 text-xs font-medium px-2 text-emerald-700"; }
         const d = json.data;
         if (d.desc && formEl.elements.namedItem("desc")) formEl.elements.namedItem("desc").value = d.desc;
         if (d.ingredients && formEl.elements.namedItem("ingredients")) formEl.elements.namedItem("ingredients").value = d.ingredients;
@@ -1783,6 +1860,92 @@
         document.getElementById("aiAutofillEditBtn"),
         null
       );
+    });
+
+    function renderSalesLedger() {
+      const data = window.__repData;
+      const body = document.getElementById("repDeliveredLedgerBody");
+      if (!data || !body) return;
+      const isCanc = activeLedgerMode === "cancelled";
+      document.getElementById("ledgerDeliveredTabBtn").className = !isCanc ? "px-3.5 py-1.5 rounded-full bg-emerald-700 text-white text-xs font-semibold" : "px-3.5 py-1.5 rounded-full bg-[#F2ECE1] text-[#1F1D1A] text-xs font-semibold";
+      document.getElementById("ledgerCancelledTabBtn").className = isCanc ? "px-3.5 py-1.5 rounded-full bg-rose-700 text-white text-xs font-semibold" : "px-3.5 py-1.5 rounded-full bg-[#F2ECE1] text-[#1F1D1A] text-xs font-semibold";
+      const rows = isCanc ? (data.cancelledOrders || []) : (data.deliveredOrders || []);
+      body.innerHTML = rows.length === 0
+        ? `<tr><td colspan="7" class="px-4 py-6 text-center text-[#645E56]">No ${isCanc ? "cancelled/returned" : "confirmed delivered"} orders yet.</td></tr>`
+        : rows.map(d => `<tr><td class="px-4 py-2.5">${d.date}</td><td class="px-4 py-2.5 font-semibold">${d.orderRef}</td><td class="px-4 py-2.5">${d.name} (${d.phone})</td><td class="px-4 py-2.5">${d.courier} • ${d.trackingCode}</td><td class="px-4 py-2.5 font-semibold">৳${Number(d.sales).toLocaleString()}</td><td class="px-4 py-2.5 text-[#645E56]">${isCanc ? d.status : "৳" + Number(d.cost || 0).toLocaleString()}</td><td class="px-4 py-2.5 font-bold ${isCanc ? "text-rose-600" : (d.profit >= 0 ? "text-emerald-700" : "text-rose-600")}">${isCanc ? "Excluded" : "৳" + Number(d.profit || 0).toLocaleString()}</td></tr>`).join("");
+    }
+    document.getElementById("ledgerDeliveredTabBtn")?.addEventListener("click", () => { activeLedgerMode = "delivered"; renderSalesLedger(); });
+    document.getElementById("ledgerCancelledTabBtn")?.addEventListener("click", () => { activeLedgerMode = "cancelled"; renderSalesLedger(); });
+
+    function syncCustomCategoryDropdowns(customCatsStr) {
+      const base = ["Cleanser", "Toner", "Serum", "Cream", "Sunscreen", "Eye Care", "Body Care", "Treatment", "Supplement"];
+      const extras = String(customCatsStr || "").split(",").map(s => s.trim()).filter(Boolean);
+      const all = Array.from(new Set([...base, ...extras]));
+      document.querySelectorAll('#addProductForm select[name="category"], #editProductForm select[name="category"]').forEach(sel => {
+        const cur = sel.value;
+        sel.innerHTML = all.map(c => `<option value="${c}">${c}</option>`).join("");
+        if (cur && all.includes(cur)) sel.value = cur;
+      });
+    }
+
+    function renderCustomBlocksManager() {
+      const box = document.getElementById("customBlocksManager");
+      if (!box) return;
+      box.innerHTML = customBlocksList.length === 0
+        ? '<p class="text-xs text-[#645E56] sm:col-span-2">No custom sections added yet. Click "+ Add Custom Section" to add a banner/notice in Header, Body, or Footer.</p>'
+        : customBlocksList.map((b, i) => `
+          <div class="p-3 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] space-y-2 text-xs relative">
+            <button type="button" data-cb-del="${i}" class="absolute top-2 right-2 bg-red-600 text-white w-5 h-5 rounded-full text-[11px] leading-none">×</button>
+            <select data-cb-field="position" data-cb-idx="${i}" class="cb-inp w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white pr-7">
+              <option value="header" ${b.position === "header" ? "selected" : ""}>Header (Below Top Bar)</option>
+              <option value="after-hero" ${b.position === "after-hero" ? "selected" : ""}>Body (Below Hero)</option>
+              <option value="before-footer" ${(!b.position || b.position === "before-footer") ? "selected" : ""}>Body (Above Footer)</option>
+              <option value="footer" ${b.position === "footer" ? "selected" : ""}>Inside Footer</option>
+            </select>
+            <input type="text" data-cb-field="title" data-cb-idx="${i}" value="${(b.title || "").replace(/"/g, '&quot;')}" placeholder="Heading / Title..." class="cb-inp w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <input type="text" data-cb-field="text" data-cb-idx="${i}" value="${(b.text || "").replace(/"/g, '&quot;')}" placeholder="Description / Offer text..." class="cb-inp w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" data-cb-field="btnText" data-cb-idx="${i}" value="${(b.btnText || "").replace(/"/g, '&quot;')}" placeholder="Button Text (Optional)" class="cb-inp px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+              <input type="text" data-cb-field="btnUrl" data-cb-idx="${i}" value="${(b.btnUrl || "").replace(/"/g, '&quot;')}" placeholder="Link (#shop / URL)" class="cb-inp px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            </div>
+          </div>
+        `).join("");
+      box.querySelectorAll(".cb-inp").forEach(inp => {
+        inp.addEventListener("input", () => { customBlocksList[Number(inp.dataset.cbIdx)][inp.dataset.cbField] = inp.value; });
+        inp.addEventListener("change", () => { customBlocksList[Number(inp.dataset.cbIdx)][inp.dataset.cbField] = inp.value; });
+      });
+      box.querySelectorAll("[data-cb-del]").forEach(btn => {
+        btn.addEventListener("click", () => { customBlocksList.splice(Number(btn.dataset.cbDel), 1); renderCustomBlocksManager(); });
+      });
+    }
+
+    document.getElementById("addCustomBlockBtn")?.addEventListener("click", () => {
+      customBlocksList.push({ id: "custom-blk-" + Date.now(), type: "banner-text", position: "after-hero", title: "", text: "", btnText: "", btnUrl: "#shop" });
+      renderCustomBlocksManager();
+    });
+
+    function filterAdminOrders() {
+      const q = (document.getElementById("adminOrderSearch")?.value || "").toLowerCase();
+      const st = document.getElementById("adminOrderStatusFilter")?.value || "all";
+      document.querySelectorAll("#ordersBody tr").forEach(tr => {
+        const txt = tr.textContent.toLowerCase();
+        const isDeliv = txt.includes("delivered");
+        const isCanc = txt.includes("cancel") || txt.includes("return");
+        let show = !q || txt.includes(q);
+        if (st === "delivered" && !isDeliv) show = false;
+        if (st === "cancelled" && !isCanc) show = false;
+        if (st === "pending" && (isDeliv || isCanc)) show = false;
+        tr.style.display = show ? "" : "none";
+      });
+    }
+    document.getElementById("adminOrderSearch")?.addEventListener("input", filterAdminOrders);
+    document.getElementById("adminOrderStatusFilter")?.addEventListener("change", filterAdminOrders);
+
+    document.getElementById("adminProdSearch")?.addEventListener("input", (e) => {
+      const q = (e.target.value || "").toLowerCase();
+      document.querySelectorAll("#productsBody tr").forEach(tr => {
+        tr.style.display = (!q || tr.textContent.toLowerCase().includes(q)) ? "" : "none";
+      });
     });
 
     if (adminKey) loadDashboard();
