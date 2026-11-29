@@ -2959,6 +2959,9 @@
     })();
     (function trackStoreVisit() {
       try {
+        if (localStorage.getItem("aureva_admin_key") || localStorage.getItem("aureva_ignore_visits") === "1") {
+          return;
+        }
         const isNew = !sessionStorage.getItem("aureva_vis_sess");
         if (isNew) sessionStorage.setItem("aureva_vis_sess", "1");
         const dev = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
