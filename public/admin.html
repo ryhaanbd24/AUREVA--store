@@ -1164,7 +1164,15 @@
             heroImagesList = [];
           }
           renderHeroPreview();
-          exploreCategoriesList = Array.isArray(siteCfg.exploreCategories) ? siteCfg.exploreCategories.slice() : [];
+          const DEFAULT_EXPLORE_CATS = [
+            { title: "Cleansers & Toners", subtitle: "Low pH & Rice Balancing", category: "Cleanser", imageUrl: "/assets/cleanser.jpg" },
+            { title: "Serums & Treatments", subtitle: "Niacinamide, TXA & Snail", category: "Serum", imageUrl: "/assets/serum.jpg" },
+            { title: "Creams & Barrier Care", subtitle: "Ceramide, Cica & Dynasty", category: "Cream", imageUrl: "/assets/cream.jpg" },
+            { title: "Sunscreens & Body", subtitle: "No White Cast & Glow", category: "Sunscreen", imageUrl: "/assets/sunscreen.jpg" }
+          ];
+          exploreCategoriesList = (Array.isArray(siteCfg.exploreCategories) && siteCfg.exploreCategories.length > 0)
+            ? siteCfg.exploreCategories.slice()
+            : DEFAULT_EXPLORE_CATS.map(x => ({ ...x }));
           renderExploreCatsManager();
           routineOverridesMap = (siteCfg.routineOverrides && typeof siteCfg.routineOverrides === "object") ? { ...siteCfg.routineOverrides } : {};
           syncRoutineManagerUi();
@@ -1477,7 +1485,8 @@
           <input type="text" data-ec-field="subtitle" data-ec-idx="${i}" value="${(c.subtitle || "").replace(/"/g, '&quot;')}" placeholder="Subtitle (e.g. Hydration & Glow)" class="ec-inp w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
           <input type="text" data-ec-field="category" data-ec-idx="${i}" value="${(c.category || "").replace(/"/g, '&quot;')}" placeholder="Filter Category (e.g. Cleanser, Serum)" class="ec-inp w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
           <div class="flex items-center gap-2">
-            <input type="url" data-ec-field="imageUrl" data-ec-idx="${i}" value="${(c.imageUrl || "").replace(/"/g, '&quot;')}" placeholder="Image URL or upload ->" class="ec-inp flex-1 px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <img src="${(c.imageUrl || "/assets/hero.jpg").replace(/"/g, '&quot;')}" alt="" class="w-9 h-7 rounded object-cover border border-[#DFD5C3] bg-white shrink-0" />
+            <input type="url" data-ec-field="imageUrl" data-ec-idx="${i}" value="${(c.imageUrl || "").replace(/"/g, '&quot;')}" placeholder="Image URL or upload ->" class="ec-inp flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
             <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-[#2E2A25] text-white shrink-0">Upload<input type="file" accept="image/*" data-ec-file="${i}" class="hidden" /></label>
           </div>
         </div>
