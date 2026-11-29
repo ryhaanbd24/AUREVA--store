@@ -218,9 +218,101 @@ app.get(["/", "/index.html"], (req, res) => {
   const gaScript = /^G-[A-Z0-9]+$/i.test(gaId)
     ? `<script>if(localStorage.getItem('aureva_admin_key')||localStorage.getItem('aureva_ignore_visits')==='1'){window['ga-disable-${gaId}']=true;}</script><script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');</script>`
     : "";
-  const bootScript = `${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
+  const siteOrigin = (req.headers["x-forwarded-proto"] ? `${req.headers["x-forwarded-proto"].split(",")[0]}://${req.get("host")}` : (BASE_URL || "https://aurevaskincarebd.com")).replace(/\/+$/, "");
+  const escAttr = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const seoTitle = (cfg && cfg.seoTitle) ? String(cfg.seoTitle).trim() : "Aureva — Authentic Korean Skincare & Personalized Routine in Bangladesh";
+  const seoDesc = (cfg && cfg.seoDescription) ? String(cfg.seoDescription).trim() : "Shop 100% authentic Korean skincare in Bangladesh. COSRX, SKIN1004, Beauty of Joseon, ANUA & more with batch verification, 3-step routine finder & fast COD delivery.";
+  const seoKw = (cfg && cfg.seoKeywords) ? String(cfg.seoKeywords).trim() : "Korean skincare Bangladesh, K-Beauty Dhaka, COSRX Bangladesh, SKIN1004 Bangladesh, Beauty of Joseon, ANUA, Aureva Skincare";
+  const rawOg = (cfg && cfg.seoOgImage) ? String(cfg.seoOgImage).trim() : "/assets/hero.jpg";
+  const seoOgImg = rawOg.startsWith("http") || rawOg.startsWith("data:") ? rawOg : `${siteOrigin}${rawOg.startsWith("/") ? "" : "/"}${rawOg}`;
+  let gscCode = (cfg && cfg.googleSiteVerification) ? String(cfg.googleSiteVerification).trim() : "";
+  const gscMatch = gscCode.match(/content=["']([^"']+)["']/i);
+  if (gscMatch) gscCode = gscMatch[1];
+
+  const schemaGraph = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "name": "Aureva",
+        "url": siteOrigin,
+        "logo": `${siteOrigin}/assets/hero.jpg`
+      },
+      {
+        "@type": "WebSite",
+        "name": "Aureva",
+        "url": siteOrigin
+      },
+      {
+        "@type": "ItemList",
+        "itemListElement": products.slice(0, 50).map((p, i) => ({
+          "@type": "ListItem",
+          "position": i + 1,
+          "item": {
+            "@type": "Product",
+            "name": `${p.brand ? p.brand + " " : ""}${p.name}`.trim(),
+            "sku": p.id,
+            "brand": { "@type": "Brand", "name": p.brand || "Aureva" },
+            "description": p.desc || seoDesc,
+            "url": `${siteOrigin}/?product=${encodeURIComponent(p.id)}`,
+            "offers": {
+              "@type": "Offer",
+              "priceCurrency": "BDT",
+              "price": Number(p.offerPrice && Number(p.offerPrice) > 0 && Number(p.offerPrice) < Number(p.price) ? p.offerPrice : p.price) || 0,
+              "availability": Number(p.stock) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
+            }
+          }
+        }))
+      }
+    ]
+  };
+
+  const seoMetaHtml = [
+    `<meta name="description" content="${escAttr(seoDesc)}" />`,
+    `<meta name="keywords" content="${escAttr(seoKw)}" />`,
+    `<meta name="robots" content="index, follow" />`,
+    `<link rel="canonical" href="${escAttr(siteOrigin)}/" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="Aureva" />`,
+    `<meta property="og:title" content="${escAttr(seoTitle)}" />`,
+    `<meta property="og:description" content="${escAttr(seoDesc)}" />`,
+    `<meta property="og:url" content="${escAttr(siteOrigin)}/" />`,
+    `<meta property="og:image" content="${escAttr(seoOgImg)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${escAttr(seoTitle)}" />`,
+    `<meta name="twitter:description" content="${escAttr(seoDesc)}" />`,
+    `<meta name="twitter:image" content="${escAttr(seoOgImg)}" />`,
+    gscCode ? `<meta name="google-site-verification" content="${escAttr(gscCode)}" />` : "",
+    `<script type="application/ld+json">${safeJsonForHtml(schemaGraph)}</script>`
+  ].filter(Boolean).join("\n  ");
+
+  renderedTpl = renderedTpl.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escAttr(seoTitle)}</title>`);
+  const bootScript = `${seoMetaHtml}\n${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
   const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
   res.type("html").send(out);
+});
+
+app.get("/robots.txt", (req, res) => {
+  const origin = (req.headers["x-forwarded-proto"] ? `${req.headers["x-forwarded-proto"].split(",")[0]}://${req.get("host")}` : (BASE_URL || "https://aurevaskincarebd.com")).replace(/\/+$/, "");
+  res.type("text/plain").send([
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /admin",
+    "Disallow: /api/",
+    `Sitemap: ${origin}/sitemap.xml`
+  ].join("\n"));
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  const origin = (req.headers["x-forwarded-proto"] ? `${req.headers["x-forwarded-proto"].split(",")[0]}://${req.get("host")}` : (BASE_URL || "https://aurevaskincarebd.com")).replace(/\/+$/, "");
+  const prods = getProducts();
+  const today = new Date().toISOString().slice(0, 10);
+  const escXml = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const urls = [
+    `<url><loc>${escXml(origin)}/</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+    ...prods.map(p => `<url><loc>${escXml(origin)}/?product=${encodeURIComponent(p.id)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`)
+  ];
+  res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>`);
 });
 
 app.use(express.static(path.join(__dirname, "public")));
@@ -352,7 +444,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v58",
+    build: "v60",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -501,7 +593,7 @@ app.post("/api/products", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
 
-  const { id: customSku, name, brand, category, size, price, offerPrice, costPrice, isCombo, comboTag, stock, desc, imageUrl, images, ingredients, howToUse, skinType } = req.body || {};
+  const { id: customSku, name, brand, category, size, price, offerPrice, costPrice, isCombo, comboTag, stock, displayOrder, desc, imageUrl, images, ingredients, howToUse, skinType } = req.body || {};
   if (!name || !brand || !category || !price) {
     return res.status(400).json({ error: "Name, brand, category, and price are required." });
   }
@@ -547,6 +639,7 @@ app.post("/api/products", (req, res) => {
     isCombo: Boolean(isCombo === true || isCombo === "true" || isCombo === "on"),
     comboTag: String(comboTag || "").trim(),
     stock: Number(stock ?? 5),
+    displayOrder: Number(displayOrder) > 0 ? Math.floor(Number(displayOrder)) : null,
     desc: String(desc || "").trim(),
     imageUrl: String(imageUrl || (Array.isArray(images) && images[0]) || "").trim(),
     images: Array.isArray(images) ? images.filter(Boolean) : (imageUrl ? [String(imageUrl).trim()] : []),
@@ -578,6 +671,7 @@ app.put("/api/products/:id", (req, res) => {
     price: b.price !== undefined ? Number(b.price) || 0 : cur.price,
     offerPrice: parsedOffer && parsedOffer > 0 ? parsedOffer : null,
     costPrice: b.costPrice !== undefined ? (Number(b.costPrice) || 0) : (cur.costPrice || 0),
+    displayOrder: b.displayOrder !== undefined ? (Number(b.displayOrder) > 0 ? Math.floor(Number(b.displayOrder)) : null) : (cur.displayOrder || null),
     isCombo: b.isCombo !== undefined ? Boolean(b.isCombo === true || b.isCombo === "true" || b.isCombo === "on") : cur.isCombo,
     comboTag: b.comboTag !== undefined ? String(b.comboTag).trim() : cur.comboTag,
     stock: b.stock !== undefined ? Number(b.stock) : cur.stock,
