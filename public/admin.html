@@ -1350,6 +1350,7 @@
 
         const health = await healthRes.json();
         const orders = await ordersRes.json();
+        window.__adminAllOrders = Array.isArray(orders) ? orders : [];
         const consults = await consultsRes.json();
         const settings = await settingsRes.json();
         const products = await productsRes.json();
