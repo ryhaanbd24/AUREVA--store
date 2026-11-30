@@ -2120,10 +2120,14 @@
       box.className = "grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2";
       box.innerHTML = heroImagesList.map((item, i) => `
         <div class="p-3 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] flex gap-3 items-start relative">
-          <div class="relative w-20 h-20 rounded-lg overflow-hidden shrink-0 border border-[#DFD5C3] bg-white">
-            <img src="${item.src}" class="w-full h-full object-cover" />
-            <button type="button" data-hero-del="${i}" class="absolute top-1 right-1 bg-red-600 text-white text-[10px] w-4 h-4 rounded-full leading-none">×</button>
-            <div class="absolute bottom-1 left-1 flex gap-1">
+          <div class="relative w-24 h-24 rounded-lg overflow-hidden shrink-0 border border-[#DFD5C3] bg-white group">
+            <label class="cursor-pointer block w-full h-full relative" title="Click image to change ONLY the photo">
+              <img src="${item.src}" class="w-full h-full object-cover" />
+              <span class="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[9px] font-semibold text-center py-0.5 group-hover:bg-black/85">Change Photo</span>
+              <input type="file" accept="image/*" data-hero-swap-file="${i}" class="hidden" />
+            </label>
+            <button type="button" data-hero-del="${i}" class="absolute top-1 right-1 bg-red-600 text-white text-[10px] w-4 h-4 rounded-full leading-none z-10" title="Remove Slide">×</button>
+            <div class="absolute top-1 left-1 flex gap-1 z-10">
               ${i > 0 ? `<button type="button" data-hero-up="${i}" class="bg-black/75 text-white text-[10px] px-1.5 py-0.5 rounded leading-none" title="Move Up">↑</button>` : ""}
               ${i < heroImagesList.length - 1 ? `<button type="button" data-hero-dn="${i}" class="bg-black/75 text-white text-[10px] px-1.5 py-0.5 rounded leading-none" title="Move Down">↓</button>` : ""}
             </div>
@@ -2139,6 +2143,17 @@
       box.querySelectorAll("select[data-hero-field='productId']").forEach(sel => {
         const idx = Number(sel.dataset.heroIdx);
         if (heroImagesList[idx]) sel.value = heroImagesList[idx].productId || "";
+        sel.addEventListener("change", () => {
+          const pid = sel.value;
+          const prod = (window.__adminProducts || []).find(p => p.id === pid);
+          if (prod && heroImagesList[idx]) {
+            heroImagesList[idx].productId = pid;
+            heroImagesList[idx].name = prod.name || "";
+            const shortSub = prod.desc ? String(prod.desc).split(/[.।]/)[0].trim().slice(0, 75) : [prod.brand, prod.size, prod.category].filter(Boolean).join(" • ");
+            heroImagesList[idx].caption = shortSub;
+            renderHeroPreview();
+          }
+        });
       });
       box.querySelectorAll(".hero-slide-input").forEach(el => {
         el.addEventListener("input", () => {
@@ -2150,6 +2165,30 @@
           const idx = Number(el.dataset.heroIdx);
           const field = el.dataset.heroField;
           if (heroImagesList[idx]) heroImagesList[idx][field] = el.value;
+        });
+      });
+      box.querySelectorAll("[data-hero-swap-file]").forEach(fInp => {
+        fInp.addEventListener("change", (e) => {
+          const idx = Number(fInp.dataset.heroSwapFile);
+          const file = e.target.files?.[0];
+          if (!file || !heroImagesList[idx]) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 1200;
+              const scale = img.width > maxW ? (maxW / img.width) : 1;
+              const c = document.createElement("canvas");
+              c.width = Math.round(img.width * scale);
+              c.height = Math.round(img.height * scale);
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              heroImagesList[idx].src = c.toDataURL("image/jpeg", 0.86);
+              renderHeroPreview();
+              showToast("Hero image updated! Product link & details kept intact. Click Save Frontend Changes.");
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
         });
       });
       box.querySelectorAll("[data-hero-up]").forEach(b => {
