@@ -92,12 +92,13 @@
           </div>
         </div>
         <div class="px-5 py-2.5 bg-white border-b border-[#E6DEC8] flex flex-wrap items-center gap-2 text-xs">
-          <input id="adminOrderSearch" type="text" placeholder="Search Order Ref, Customer, Phone..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-[#DFD5C3]" />
+          <input id="adminOrderSearch" type="text" placeholder="Search Order Ref, Customer, Phone, Coupon Code..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-[#DFD5C3]" />
           <select id="adminOrderStatusFilter" class="px-3 py-1.5 rounded-xl border border-[#DFD5C3] bg-white">
             <option value="all">All Orders</option>
             <option value="pending">Pending / In-Transit</option>
             <option value="delivered">Successful Deliveries</option>
             <option value="cancelled">Cancelled / Returned</option>
+            <option value="coupon">Coupon Used Orders</option>
           </select>
         </div>
         <div class="px-5 py-2.5 bg-[#FAF7F2] border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -177,6 +178,27 @@
             <input name="costPrice" type="number" min="0" placeholder="Buying / Cost Price (BDT, for Profit)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="stock" type="number" min="0" value="5" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="displayOrder" type="number" min="1" placeholder="Position # (e.g. 1, 10)" title="Website display position (1 = first)" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-amber-50/40" />
+            <select name="routineSkin" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white" title="Auto-tag Skin Type for 3-Step Routine">
+              <option value="">Routine Skin (Auto/Optional)</option>
+              <option value="all">All Skin Types</option>
+              <option value="oily">Oily Skin</option>
+              <option value="dry">Dry Skin</option>
+              <option value="combo">Combination Skin</option>
+              <option value="sensitive">Sensitive Skin</option>
+            </select>
+            <select name="routineConcern" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white" title="Auto-tag Concern for 3-Step Routine">
+              <option value="">Routine Concern (Auto/Optional)</option>
+              <option value="acne">Acne &amp; Pores</option>
+              <option value="glow">Brightening &amp; Glow</option>
+              <option value="barrier">Barrier &amp; Hydration</option>
+              <option value="sun">Daily Sun &amp; Prep</option>
+            </select>
+            <select name="routineStep" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white" title="Auto-tag Step for 3-Step Routine">
+              <option value="">Routine Step (Auto/Optional)</option>
+              <option value="1">Step 1 • Cleanse / Prep</option>
+              <option value="2">Step 2 • Treat / Hydrate</option>
+              <option value="3">Step 3 • Seal / Protect</option>
+            </select>
             <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] cursor-pointer">
               <input name="isCombo" type="checkbox" class="accent-[#1F1D1A]" />
               <span>Combo Offer?</span>
@@ -856,6 +878,20 @@
             </select>
             <input name="value" type="number" required min="1" placeholder="Value (e.g. 10 or 150)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             <input name="minOrder" type="number" min="0" placeholder="Min Order (Optional, e.g. 1000)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <div>
+              <label class="block text-[11px] text-[#645E56] mb-1">Start Date</label>
+              <input id="couponStartDate" name="startDate" type="date" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-[#645E56] mb-1">End Date</label>
+              <input id="couponEndDate" name="endDate" type="date" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
+            <div class="sm:col-span-2 flex flex-wrap items-end gap-1.5">
+              <span class="text-[11px] text-[#645E56] mr-1 self-center">Auto End Date:</span>
+              <button type="button" data-coupon-days="7" class="coupon-preset-btn px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] hover:bg-[#EFE8D8] font-semibold">+7 Days</button>
+              <button type="button" data-coupon-days="15" class="coupon-preset-btn px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] hover:bg-[#EFE8D8] font-semibold">+15 Days</button>
+              <button type="button" data-coupon-days="30" class="coupon-preset-btn px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] hover:bg-[#EFE8D8] font-semibold">+30 Days</button>
+            </div>
             <div class="sm:col-span-4">
               <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">+ Create Promo Code</button>
             </div>
@@ -870,6 +906,8 @@
                   <th class="px-4 py-3">Code</th>
                   <th class="px-4 py-3">Discount</th>
                   <th class="px-4 py-3">Min Order</th>
+                  <th class="px-4 py-3">Validity (Start → End)</th>
+                  <th class="px-4 py-3">Used By Customers</th>
                   <th class="px-4 py-3">Action</th>
                 </tr>
               </thead>
@@ -1051,7 +1089,54 @@
           <label class="block text-[#645E56] mb-1">Buying / Cost Price (BDT)</label>
           <input name="costPrice" type="number" min="0" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
         </div>
-        <div class="sm:col-span-2 flex justify-end">
+                <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[#EFE8D8]">
+          <div>
+            <label class="block text-[#645E56] mb-1">Routine Skin Tag</label>
+            <select name="routineSkin" class="w-full px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-white">
+              <option value="">None</option>
+              <option value="all">All Skin Types</option>
+              <option value="oily">Oily</option>
+              <option value="dry">Dry</option>
+              <option value="combo">Combination</option>
+              <option value="sensitive">Sensitive</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[#645E56] mb-1">Routine Concern Tag</label>
+            <select name="routineConcern" class="w-full px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-white">
+              <option value="">None</option>
+              <option value="acne">Acne</option>
+              <option value="glow">Glow</option>
+              <option value="barrier">Barrier</option>
+              <option value="sun">Sun</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[#645E56] mb-1">Routine Step</label>
+            <select name="routineStep" class="w-full px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-white">
+              <option value="">None</option>
+              <option value="1">Step 1 (Cleanse)</option>
+              <option value="2">Step 2 (Treat)</option>
+              <option value="3">Step 3 (Seal/Sun)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sm:col-span-2 p-3.5 rounded-xl border border-dashed border-[#D6C7B2] bg-[#FAF7F2] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[#1F1D1A]">Existing Sizes &amp; Add New Size for This Product</span>
+            <span class="text-[11px] text-[#645E56]">একই প্রোডাক্টের ভিন্ন সাইজ যোগ করুন</span>
+          </div>
+          <div id="epExistingVariants" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-center">
+            <input id="epNewVarSize" type="text" placeholder="Size (e.g. 50ml)" class="px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <input id="epNewVarPrice" type="number" min="1" placeholder="Price (BDT)" class="px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <input id="epNewVarPct" type="number" min="0" max="99" placeholder="Disc %" class="px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-rose-50/40" />
+            <input id="epNewVarOffer" type="number" min="0" placeholder="Offer Price" class="px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <input id="epNewVarStock" type="number" min="0" value="5" placeholder="Stock" class="px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+            <button id="epAddVarBtn" type="button" class="px-3 py-1.5 rounded-lg bg-[#2E2A25] text-white font-semibold hover:bg-[#3D3730]">+ Add Size</button>
+          </div>
+        </div>
+<div class="sm:col-span-2 flex justify-end">
           <button id="aiAutofillEditBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D] text-xs">✨ Auto-Fill Details with AI</button>
         </div>
         <div class="sm:col-span-2">
@@ -1176,7 +1261,7 @@
         ordersBody.innerHTML = orders.length === 0
           ? '<tr><td colspan="8" class="px-4 py-8 text-center text-[#645E56]">No orders yet.</td></tr>'
           : orders.map(o => `
-            <tr class="hover:bg-[#FAF7F2]">
+            <tr class="hover:bg-[#FAF7F2]" data-has-coupon="${o.couponCode ? '1' : '0'}">
               <td class="px-3 py-3"><input type="checkbox" data-ord-cb="${o.orderRef}" class="order-select-cb accent-[#1F1D1A]" /></td>
               <td class="px-4 py-3 font-semibold">${o.orderRef}${o.couponCode ? `<br><span class="text-[10px] text-emerald-700 font-medium">${o.couponCode} (-৳${Number(o.discount || 0)})</span>` : ""}</td>
               <td class="px-4 py-3"><p class="font-medium">${o.name}</p><p class="text-[#645E56]">${o.phone}</p><p class="text-[#645E56] truncate max-w-[180px]">${o.address}</p></td>
@@ -1400,8 +1485,16 @@
         }
 
                 document.getElementById("couponsBody").innerHTML = coupons.length === 0
-          ? '<tr><td colspan="4" class="px-4 py-6 text-center text-[#645E56]">No promo codes created yet.</td></tr>'
-          : coupons.map(c => `<tr><td class="px-4 py-3 font-mono font-bold">${c.code}</td><td class="px-4 py-3">${c.type === "percent" ? c.value + "%" : "৳" + c.value}</td><td class="px-4 py-3">${c.minOrder ? "৳" + Number(c.minOrder).toLocaleString() : "None"}</td><td class="px-4 py-3"><button type="button" data-del-coupon="${c.code}" class="del-coupon-btn px-2.5 py-1 rounded bg-red-600 text-white">Delete</button></td></tr>`).join("");
+          ? '<tr><td colspan="6" class="px-4 py-6 text-center text-[#645E56]">No promo codes created yet.</td></tr>'
+          : coupons.map(c => {
+              const usedOrders = (window.__adminAllOrders || []).filter(o => String(o.couponCode || "").toUpperCase() === String(c.code).toUpperCase());
+              const usedHtml = usedOrders.length === 0
+                ? '<span class="text-[#645E56]">0 times</span>'
+                : `<span class="font-semibold text-emerald-700">${usedOrders.length} order(s):</span> ` + usedOrders.slice(0, 3).map(o => `${o.name} (${o.phone})`).join(", ") + (usedOrders.length > 3 ? ` +${usedOrders.length - 3} more` : "");
+              const todayD = new Date(Date.now() + 6*3600*1000).toISOString().slice(0,10);
+              const isExp = c.endDate && todayD > c.endDate;
+              return `<tr><td class="px-4 py-3 font-mono font-bold">${c.code}</td><td class="px-4 py-3">${c.type === "percent" ? c.value + "%" : "৳" + c.value}</td><td class="px-4 py-3">${c.minOrder ? "৳" + Number(c.minOrder).toLocaleString() : "None"}</td><td class="px-4 py-3 text-[11px]">${c.startDate || "Now"} → ${c.endDate || "No expiry"} ${isExp ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Expired</span>' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Active</span>'}</td><td class="px-4 py-3 text-[11px] max-w-[240px]">${usedHtml}</td><td class="px-4 py-3"><button type="button" data-del-coupon="${c.code}" class="del-coupon-btn px-2.5 py-1 rounded bg-red-600 text-white">Delete</button></td></tr>`;
+            }).join("");
         document.querySelectorAll(".del-coupon-btn").forEach(btn => {
           btn.addEventListener("click", async () => {
             const res = await fetch(`/api/coupons/${encodeURIComponent(btn.dataset.delCoupon)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
@@ -1737,6 +1830,83 @@
       box.appendChild(row);
     });
 
+    (function initCouponDates() {
+      const sInp = document.getElementById("couponStartDate");
+      const eInp = document.getElementById("couponEndDate");
+      if (sInp && !sInp.value) {
+        sInp.value = new Date(Date.now() + 6*3600*1000).toISOString().slice(0, 10);
+      }
+      document.querySelectorAll(".coupon-preset-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const days = Number(btn.getAttribute("data-coupon-days")) || 7;
+          const base = sInp?.value ? new Date(sInp.value + "T00:00:00Z") : new Date(Date.now() + 6*3600*1000);
+          base.setUTCDate(base.getUTCDate() + days);
+          if (eInp) eInp.value = base.toISOString().slice(0, 10);
+        });
+      });
+    })();
+
+    (function initEditVarAdder() {
+      const pI = document.getElementById("epNewVarPrice");
+      const dI = document.getElementById("epNewVarPct");
+      const oI = document.getElementById("epNewVarOffer");
+      if (pI && dI && oI) {
+        dI.addEventListener("input", () => {
+          const p = Number(pI.value) || 0, pct = Number(dI.value) || 0;
+          oI.value = (p > 0 && pct > 0 && pct < 100) ? Math.round(p * (1 - pct / 100)) : "";
+        });
+        oI.addEventListener("input", () => {
+          const p = Number(pI.value) || 0, off = Number(oI.value) || 0;
+          dI.value = (p > 0 && off > 0 && off < p) ? Math.round((1 - off / p) * 100) : "";
+        });
+      }
+      document.getElementById("epAddVarBtn")?.addEventListener("click", async () => {
+        if (!editingFullProdId) return;
+        const baseProd = (window.__adminProducts || []).find(x => x.id === editingFullProdId);
+        if (!baseProd) return;
+        const vSize = (document.getElementById("epNewVarSize")?.value || "").trim();
+        const vPrice = Number(document.getElementById("epNewVarPrice")?.value) || 0;
+        const vOffer = Number(document.getElementById("epNewVarOffer")?.value) || 0;
+        const vStock = Number(document.getElementById("epNewVarStock")?.value) || 0;
+        if (!vSize || vPrice <= 0) { showToast("Enter Size and Price first."); return; }
+        const res = await fetch(`/api/products?key=${encodeURIComponent(adminKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: baseProd.name,
+            brand: baseProd.brand,
+            category: baseProd.category,
+            size: vSize,
+            price: vPrice,
+            offerPrice: vOffer > 0 ? vOffer : "",
+            costPrice: baseProd.costPrice || "",
+            stock: vStock,
+            desc: baseProd.desc || "",
+            ingredients: baseProd.ingredients || "",
+            howToUse: baseProd.howToUse || "",
+            skinType: baseProd.skinType || "",
+            imageUrl: baseProd.imageUrl || "",
+            images: baseProd.images || [],
+            routineSkin: baseProd.routineSkin || "",
+            routineConcern: baseProd.routineConcern || "",
+            routineStep: baseProd.routineStep || ""
+          })
+        });
+        if (res.ok) {
+          document.getElementById("epNewVarSize").value = "";
+          document.getElementById("epNewVarPrice").value = "";
+          document.getElementById("epNewVarPct").value = "";
+          document.getElementById("epNewVarOffer").value = "";
+          showToast(`Size "${vSize}" added!`);
+          await loadDashboard();
+          const updatedProd = (window.__adminProducts || []).find(x => x.id === editingFullProdId);
+          if (updatedProd) openEditProductModal(updatedProd);
+        } else {
+          showToast("Failed to add size variant.");
+        }
+      });
+    })();
+
     document.getElementById("logoutBtn").addEventListener("click", () => {
       adminKey = "";
       document.documentElement.classList.remove("aureva-admin-authed");
@@ -1948,6 +2118,15 @@
       f.elements.namedItem("size").value = prod.size || "";
       f.elements.namedItem("stock").value = prod.stock ?? 0;
       if (f.elements.namedItem("displayOrder")) f.elements.namedItem("displayOrder").value = prod.displayOrder || "";
+      if (f.elements.namedItem("routineSkin")) f.elements.namedItem("routineSkin").value = prod.routineSkin || "";
+      if (f.elements.namedItem("routineConcern")) f.elements.namedItem("routineConcern").value = prod.routineConcern || "";
+      if (f.elements.namedItem("routineStep")) f.elements.namedItem("routineStep").value = prod.routineStep ? String(prod.routineStep) : "";
+      const epVarBox = document.getElementById("epExistingVariants");
+      if (epVarBox) {
+        const nk = (s) => String(s || "").trim().toLowerCase().replace(/\b\d+(\.\d+)?\s*(ml|g|gm|kg|oz|l|pcs|pc|tabs?|caps?)\b/gi, "").replace(/[()\-–—]/g, " ").replace(/\s+/g, " ").trim();
+        const sibs = (window.__adminProducts || []).filter(x => nk(x.brand) === nk(prod.brand) && nk(x.name) === nk(prod.name));
+        epVarBox.innerHTML = sibs.map(s => `<span class="px-2.5 py-1 rounded-full border ${s.id === prod.id ? "bg-[#1F1D1A] text-white border-[#1F1D1A]" : "bg-white text-[#1F1D1A] border-[#DFD5C3]"}">${s.id} • ${s.size || "Std"} • ৳${Number(s.offerPrice && s.offerPrice < s.price ? s.offerPrice : s.price).toLocaleString()} (Stock: ${s.stock ?? 0})</span>`).join("");
+      }
       f.elements.namedItem("price").value = prod.price || "";
       f.elements.namedItem("offerPrice").value = prod.offerPrice || "";
       if (f.elements.namedItem("costPrice")) f.elements.namedItem("costPrice").value = prod.costPrice || "";
@@ -2343,10 +2522,15 @@
         if (d.ingredients && formEl.elements.namedItem("ingredients")) formEl.elements.namedItem("ingredients").value = d.ingredients;
         if (d.howToUse && formEl.elements.namedItem("howToUse")) formEl.elements.namedItem("howToUse").value = d.howToUse;
         if (d.skinType && formEl.elements.namedItem("skinType")) formEl.elements.namedItem("skinType").value = d.skinType;
-        if (suggestionBoxEl && d.routineMatch) {
+        if (d.routineMatch) {
           const rm = d.routineMatch;
-          suggestionBoxEl.classList.remove("hidden");
-          suggestionBoxEl.innerHTML = `<span><strong>AI 3-Step Kit Suggestion:</strong> ${rm.skinType} + ${rm.concern} (Step ${rm.step}) — You can review/edit manually anytime.</span>`;
+          if (rm.skinType && formEl.elements.namedItem("routineSkin")) formEl.elements.namedItem("routineSkin").value = String(rm.skinType).toLowerCase();
+          if (rm.concern && formEl.elements.namedItem("routineConcern")) formEl.elements.namedItem("routineConcern").value = String(rm.concern).toLowerCase();
+          if (rm.step && formEl.elements.namedItem("routineStep")) formEl.elements.namedItem("routineStep").value = String(rm.step);
+          if (suggestionBoxEl) {
+            suggestionBoxEl.classList.remove("hidden");
+            suggestionBoxEl.innerHTML = `<span><strong>AI 3-Step Kit Auto-Tagged:</strong> ${rm.skinType} + ${rm.concern} (Step ${rm.step}) — Saved automatically with this product!</span>`;
+          }
         }
         showToast("AI filled product details! Review and edit if needed.");
       } catch (err) {
@@ -2447,6 +2631,7 @@
         if (st === "delivered" && !isDeliv) show = false;
         if (st === "cancelled" && !isCanc) show = false;
         if (st === "pending" && (isDeliv || isCanc)) show = false;
+        if (st === "coupon" && tr.getAttribute("data-has-coupon") !== "1") show = false;
         tr.style.display = show ? "" : "none";
       });
     }

@@ -1265,31 +1265,69 @@
       "AUR-SKI-028": "AUR-SK-030"
     };
 
-    function getRoutineItems(rec) {
-      const fallbackCats = [["Cleanser", "Toner"], ["Serum", "Toner", "Treatment"], ["Cream", "Sunscreen"]];
-      return (rec.ids || []).map((id, idx) => {
+    let routineAltIdx = [0, 0, 0];
+    let lastRoutineKey = "";
+
+    function getRoutineStepCandidates(rec) {
+      const fallbackCats = [["Cleanser", "Toner"], ["Serum", "Toner", "Treatment", "Eye Care"], ["Cream", "Sunscreen"]];
+      const skin = state.routineSkin || "oily";
+      const concern = state.routineConcern || "acne";
+      return [0, 1, 2].map(idx => {
+        const list = [];
+        const pushUnique = (prod) => {
+          if (prod && !list.some(x => x.id === prod.id)) list.push(prod);
+        };
+        const id = (rec.ids || [])[idx];
         const legacy = ROUTINE_LEGACY_MAP[id];
-        let found = PRODUCTS.find(p => p.id === id || (legacy && p.id === legacy));
-        if (!found) {
-          const cats = fallbackCats[idx] || ["Serum"];
-          found = PRODUCTS.find(p => cats.includes(p.category) && Number(p.stock) > 0) || PRODUCTS[idx];
-        }
-        return found;
+        const primary = PRODUCTS.find(p => p.id === id || (legacy && p.id === legacy));
+        if (primary && Number(primary.stock) > 0) pushUnique(primary);
+
+        PRODUCTS.filter(p =>
+          Number(p.stock) > 0 &&
+          Number(p.routineStep) === (idx + 1) &&
+          (!p.routineSkin || p.routineSkin === skin || p.routineSkin === "all") &&
+          (!p.routineConcern || p.routineConcern === concern)
+        ).forEach(pushUnique);
+
+        const cats = fallbackCats[idx] || ["Serum"];
+        PRODUCTS.filter(p => Number(p.stock) > 0 && cats.includes(p.category)).forEach(pushUnique);
+
+        if (primary) pushUnique(primary);
+        if (list.length === 0 && PRODUCTS[idx]) pushUnique(PRODUCTS[idx]);
+        return list;
+      });
+    }
+
+    function getRoutineItems(rec) {
+      const curKey = `${state.routineSkin}::${state.routineConcern}`;
+      if (curKey !== lastRoutineKey) {
+        routineAltIdx = [0, 0, 0];
+        lastRoutineKey = curKey;
+      }
+      const cands = getRoutineStepCandidates(rec);
+      return cands.map((list, idx) => {
+        if (!list.length) return null;
+        const pick = routineAltIdx[idx] % list.length;
+        return { product: list[pick], altCount: list.length };
       }).filter(Boolean);
     }
 
     function renderRoutine() {
       const rec = getRoutineRecommendation();
       document.getElementById("routineCounselorNote").textContent = rec.note;
-      const items = getRoutineItems(rec);
-      const total = items.reduce((s, p) => s + getEffectivePrice(p), 0);
-      document.getElementById("routineBundleTotal").textContent = `Bundle Total: ৳${total.toLocaleString()} (${items.length} products)`;
+      const entries = getRoutineItems(rec);
+      const total = entries.reduce((s, e) => s + getEffectivePrice(e.product), 0);
+      document.getElementById("routineBundleTotal").textContent = `Bundle Total: ৳${total.toLocaleString()} (${entries.length} products)`;
 
       const steps = ["Step 1 • Cleanse / Prep", "Step 2 • Treat / Hydrate", "Step 3 • Seal / Protect"];
-      document.getElementById("routineStepsGrid").innerHTML = items.map((p, idx) => `
+      const gridEl = document.getElementById("routineStepsGrid");
+      gridEl.innerHTML = entries.map(({ product: p, altCount }, idx) => `
         <div class="min-w-0 bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3.5 border border-[#E6DEC8] flex flex-col justify-between overflow-hidden">
           <div>
-            <span class="text-[8px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#5E6B52] block truncate">${steps[idx] || "Step"}</span>
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[8px] sm:text-[10px] font-semibold uppercase tracking-wider text-[#5E6B52] block truncate">${steps[idx] || "Step"}</span>
+              ${altCount > 1 ? `<button type="button" data-swap-step="${idx}" class="swap-routine-btn shrink-0 text-[8px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#F5ECE3] text-[#8C7355] hover:bg-[#1F1D1A] hover:text-white transition-colors" title="Try alternative product">Swap ↻</button>` : ""}
+            </div>
             <div class="aspect-square sm:aspect-[4/3] rounded-lg sm:rounded-xl overflow-hidden bg-[#F2ECE1] my-1.5 sm:my-2.5 cursor-pointer qv-trigger group" data-id="${p.id}">
               <img src="${getProductImages(p)[0]}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
             </div>
@@ -1302,6 +1340,14 @@
           </div>
         </div>
       `).join("");
+
+      gridEl.querySelectorAll(".swap-routine-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const sIdx = Number(btn.getAttribute("data-swap-step"));
+          routineAltIdx[sIdx] = (routineAltIdx[sIdx] || 0) + 1;
+          renderRoutine();
+        });
+      });
     }
 
     function addToCart(id) {
@@ -2211,7 +2257,7 @@
 
       document.getElementById("addRoutineBundleBtn").addEventListener("click", () => {
         const rec = getRoutineRecommendation();
-        getRoutineItems(rec).forEach(p => addToCart(p.id));
+        getRoutineItems(rec).forEach(e => addToCart(e.product.id));
         document.getElementById("cartDrawer").classList.remove("hidden");
       });
 
