@@ -456,7 +456,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v75",
+    build: "v76",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -990,7 +990,7 @@ function computeCouponDiscount(code, subtotal) {
   if (!code) return { valid: false, discount: 0, message: "Enter a promo code." };
   const coupons = readJson(COUPONS_FILE, []);
   const norm = String(code).trim().toUpperCase();
-  const c = coupons.find(item => String(item.code).toUpperCase() === norm && item.active !== false);
+  const c = coupons.find(item => String(item.code).toUpperCase() === norm && item.active !== false && !item.archived);
   if (!c) return { valid: false, discount: 0, message: "Invalid or inactive promo code." };
   const todayStr = getDhakaDateStr();
   if (c.startDate && todayStr < c.startDate) {
@@ -1046,9 +1046,15 @@ app.delete("/api/coupons/:code", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
   const target = String(req.params.code || "").trim().toUpperCase();
-  const coupons = readJson(COUPONS_FILE, []).filter(c => String(c.code).toUpperCase() !== target);
+  const permanent = String(req.query.permanent || "").toLowerCase() === "true";
+  let coupons = readJson(COUPONS_FILE, []);
+  if (permanent) {
+    coupons = coupons.filter(c => String(c.code).toUpperCase() !== target);
+  } else {
+    coupons = coupons.map(c => String(c.code).toUpperCase() === target ? { ...c, active: false, archived: true, archivedAt: new Date().toISOString() } : c);
+  }
   writeJson(COUPONS_FILE, coupons);
-  res.json({ status: "success" });
+  res.json({ status: "success", permanent });
 });
 
 // Customer Auth & Order History
@@ -1256,11 +1262,77 @@ app.post("/api/followups/send-email", async (req, res) => {
           text: r.body || ""
         })
       });
-      if (resp.ok) sent++;
+      if (resp.ok) { sent++; if (r.orderRef) logOrderFollowup(r.orderRef, "Email"); }
       else {
         failed++;
         const j = await resp.json().catch(() => ({}));
         lastErr = j?.message || `HTTP ${resp.status}`;
+      }
+    } catch (e) {
+      failed++;
+      lastErr = e.message;
+    }
+  }
+  res.json({ status: "success", sent, failed, lastErr });
+});
+
+function normalizeWaPhone(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (digits.startsWith("01") && digits.length === 11) digits = "88" + digits;
+  return digits;
+}
+
+function logOrderFollowup(orderRef, channel) {
+  if (!orderRef) return;
+  const orders = readJson(ORDERS_FILE, []);
+  const idx = orders.findIndex(o => o.orderRef === orderRef);
+  if (idx === -1) return;
+  orders[idx].remindedAt = new Date().toISOString();
+  orders[idx].followupCount = (Number(orders[idx].followupCount) || 0) + 1;
+  if (!Array.isArray(orders[idx].followupLogs)) orders[idx].followupLogs = [];
+  orders[idx].followupLogs.push({ channel: channel || "Manual", at: orders[idx].remindedAt });
+  writeJson(ORDERS_FILE, orders);
+}
+
+app.post("/api/followups/send-whatsapp", async (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const s = getSettings();
+  const phoneId = String(s.WHATSAPP_PHONE_ID || "").trim();
+  const token = String(s.WHATSAPP_TOKEN || "").trim();
+  const webhookUrl = String(s.WHATSAPP_WEBHOOK_URL || "").trim();
+  if (!webhookUrl && (!phoneId || !token)) {
+    return res.status(400).json({ fallbackWa: true, error: "WhatsApp API / Webhook not configured in Sender Setup." });
+  }
+  const recipients = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+  if (!recipients.length) return res.status(400).json({ error: "No recipients." });
+
+  let sent = 0, failed = 0, lastErr = "";
+  for (const r of recipients) {
+    const to = normalizeWaPhone(r.phone);
+    if (!to) { failed++; continue; }
+    try {
+      let resp;
+      if (webhookUrl) {
+        resp = await fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to, phone: to, message: r.body || "", name: r.name || "" })
+        });
+      } else {
+        resp = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: r.body || "" } })
+        });
+      }
+      if (resp.ok) {
+        sent++;
+        if (r.orderRef) logOrderFollowup(r.orderRef, "WhatsApp");
+      } else {
+        failed++;
+        const j = await resp.json().catch(() => ({}));
+        lastErr = j?.error?.message || `HTTP ${resp.status}`;
       }
     } catch (e) {
       failed++;
@@ -1276,9 +1348,13 @@ app.post("/api/orders/:orderRef/reminded", (req, res) => {
   const orders = readJson(ORDERS_FILE, []);
   const idx = orders.findIndex(o => o.orderRef === req.params.orderRef);
   if (idx === -1) return res.status(404).json({ error: "Order not found" });
+  const ch = String(req.body?.channel || "Manual");
   orders[idx].remindedAt = new Date().toISOString();
+  orders[idx].followupCount = (Number(orders[idx].followupCount) || 0) + 1;
+  if (!Array.isArray(orders[idx].followupLogs)) orders[idx].followupLogs = [];
+  orders[idx].followupLogs.push({ channel: ch, at: orders[idx].remindedAt });
   writeJson(ORDERS_FILE, orders);
-  res.json({ status: "success", remindedAt: orders[idx].remindedAt });
+  res.json({ status: "success", remindedAt: orders[idx].remindedAt, followupCount: orders[idx].followupCount });
 });
 
 // Bulk Courier Booking
