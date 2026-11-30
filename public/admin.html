@@ -115,6 +115,7 @@
               <option value="ecourier">eCourier</option>
             </select>
             <button id="bulkBookCourierBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Bulk Book Selected</button>
+            <button id="bulkDeleteOrdersBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-rose-600 text-white font-semibold hover:bg-rose-700">Delete Selected</button>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -275,6 +276,7 @@
                 <th class="px-4 py-3">WhatsApp / Phone</th>
                 <th class="px-4 py-3">Skin Type &amp; Concern</th>
                 <th class="px-4 py-3">Date</th>
+                <th class="px-4 py-3">Action</th>
               </tr>
             </thead>
             <tbody id="consultsBody" class="divide-y divide-[#EFE8D8]"></tbody>
@@ -848,7 +850,10 @@
           <div class="lg:col-span-2 bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
             <div class="px-5 py-3.5 border-b border-[#E6DEC8] flex items-center justify-between">
               <h3 class="font-semibold text-sm text-[#1F1D1A]">Daily Visitors (Last 14 Days)</h3>
-              <button id="refreshVisitorsBtn" type="button" class="px-3 py-1 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] text-xs font-semibold hover:bg-[#EFE8D8]">Refresh</button>
+              <div class="flex items-center gap-2">
+                <button id="refreshVisitorsBtn" type="button" class="px-3 py-1 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] text-xs font-semibold hover:bg-[#EFE8D8]">Refresh</button>
+                <button id="resetVisitorsBtn" type="button" class="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-100">Reset Counter</button>
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
@@ -933,6 +938,7 @@
                 <th class="px-4 py-3">Address</th>
                 <th class="px-4 py-3">Orders</th>
                 <th class="px-4 py-3">Joined</th>
+                <th class="px-4 py-3">Action</th>
               </tr>
             </thead>
             <tbody id="customersBody" class="divide-y divide-[#EFE8D8]"></tbody>
@@ -1300,6 +1306,7 @@
                   </select>
                   <button data-book="${o.orderRef}" class="book-btn px-2.5 py-1 rounded-lg bg-[#1F1D1A] text-white">Send</button>
                   <button data-inv="${o.orderRef}" class="print-inv-btn px-2.5 py-1 rounded-lg border border-[#DFD5C3] hover:bg-[#F2ECE1]">Invoice</button>
+                  <button type="button" data-del-order="${o.orderRef}" class="del-order-btn px-2.5 py-1 rounded-lg bg-rose-600 text-white hover:bg-rose-700">Delete</button>
                 </div>
               </td>
             </tr>
@@ -1398,8 +1405,15 @@
 
         const consultsBody = document.getElementById("consultsBody");
         consultsBody.innerHTML = consults.length === 0
-          ? '<tr><td colspan="4" class="px-4 py-6 text-center text-[#645E56]">No consultations yet.</td></tr>'
-          : consults.map(c => `<tr><td class="px-4 py-3 font-medium">${c.name}</td><td class="px-4 py-3">${c.phone}</td><td class="px-4 py-3">${c.notes}</td><td class="px-4 py-3 text-[#645E56]">${new Date(c.createdAt).toLocaleString()}</td></tr>`).join("");
+          ? '<tr><td colspan="5" class="px-4 py-6 text-center text-[#645E56]">No consultations yet.</td></tr>'
+          : consults.map((c, ci) => `<tr><td class="px-4 py-3 font-medium">${c.name}</td><td class="px-4 py-3">${c.phone}</td><td class="px-4 py-3">${c.notes}</td><td class="px-4 py-3 text-[#645E56]">${new Date(c.createdAt).toLocaleString()}</td><td class="px-4 py-3"><button type="button" data-del-consult="${ci}" class="del-consult-btn px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700">Delete</button></td></tr>`).join("");
+        document.querySelectorAll(".del-consult-btn").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Delete this consultation?")) return;
+            const r = await fetch(`/api/consultations/${btn.dataset.delConsult}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+            if (r.ok) { showToast("Consultation deleted!"); loadDashboard(); }
+          });
+        });
 
         const dForm = document.getElementById("designForm");
         if (dForm && siteCfg) {
@@ -1477,10 +1491,10 @@
         const custBody = document.getElementById("customersBody");
         if (custBody) {
           custBody.innerHTML = customers.length === 0
-            ? '<tr><td colspan="6" class="px-4 py-6 text-center text-[#645E56]">No customer accounts registered yet.</td></tr>'
+            ? '<tr><td colspan="7" class="px-4 py-6 text-center text-[#645E56]">No customer accounts registered yet.</td></tr>'
             : customers.map(c => {
                 const ordCount = orders.filter(o => String(o.phone || "").trim() === String(c.phone || "").trim()).length;
-                return `<tr><td class="px-4 py-3 font-semibold">${c.name}</td><td class="px-4 py-3 font-mono">${c.phone}</td><td class="px-4 py-3">${c.email || "-"}</td><td class="px-4 py-3 max-w-[200px] truncate">${c.address || "-"}</td><td class="px-4 py-3 font-bold">${ordCount}</td><td class="px-4 py-3 text-[#645E56]">${c.createdAt ? new Date(c.createdAt).toLocaleString() : "-"}</td></tr>`;
+                return `<tr><td class="px-4 py-3 font-semibold">${c.name}</td><td class="px-4 py-3 font-mono">${c.phone}</td><td class="px-4 py-3">${c.email || "-"}</td><td class="px-4 py-3 max-w-[200px] truncate">${c.address || "-"}</td><td class="px-4 py-3 font-bold">${ordCount}</td><td class="px-4 py-3 text-[#645E56]">${c.createdAt ? new Date(c.createdAt).toLocaleString() : "-"}</td><td class="px-4 py-3"><button type="button" data-del-cust="${encodeURIComponent(c.phone || "")}" class="del-cust-btn px-2.5 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700">Delete</button></td></tr>`;
               }).join("");
         }
 
@@ -1906,6 +1920,47 @@
         }
       });
     })();
+
+    document.addEventListener("click", async (e) => {
+      const delOrd = e.target.closest(".del-order-btn");
+      if (delOrd) {
+        const ref = delOrd.getAttribute("data-del-order");
+        if (!confirm(`Delete order ${ref}?`)) return;
+        const r = await fetch(`/api/orders/${encodeURIComponent(ref)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+        if (r.ok) { showToast(`Order ${ref} deleted!`); loadDashboard(); }
+        else showToast("Failed to delete order.");
+        return;
+      }
+      const delCust = e.target.closest(".del-cust-btn");
+      if (delCust) {
+        const ph = decodeURIComponent(delCust.getAttribute("data-del-cust") || "");
+        if (!confirm(`Delete customer account ${ph}?`)) return;
+        const r = await fetch(`/api/customers/${encodeURIComponent(ph)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+        if (r.ok) { showToast("Customer account deleted!"); loadDashboard(); }
+        else showToast("Failed to delete customer.");
+        return;
+      }
+    });
+
+    document.getElementById("bulkDeleteOrdersBtn")?.addEventListener("click", async () => {
+      const refs = Array.from(document.querySelectorAll(".order-select-cb:checked")).map(cb => cb.getAttribute("data-ord-cb")).filter(Boolean);
+      if (refs.length === 0) { showToast("Select at least 1 order first."); return; }
+      if (!confirm(`Delete ${refs.length} selected order(s)?`)) return;
+      const r = await fetch(`/api/orders/bulk-delete?key=${encodeURIComponent(adminKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderRefs: refs })
+      });
+      if (r.ok) { showToast(`${refs.length} order(s) deleted!`); loadDashboard(); }
+      else showToast("Bulk delete failed.");
+    });
+
+    document.getElementById("resetVisitorsBtn")?.addEventListener("click", async () => {
+      if (!confirm("Reset all visitor counter stats to 0?")) return;
+      const r = await fetch(`/api/visitors?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+      if (r.ok) { showToast("Visitor counter reset to 0!"); loadDashboard(); }
+      else showToast("Failed to reset counter.");
+    });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       adminKey = "";
