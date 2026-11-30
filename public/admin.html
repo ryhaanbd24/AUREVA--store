@@ -55,6 +55,7 @@
         <button data-tab="visitorsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Visitor Counter</button>
         <button data-tab="couponsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Coupons</button>
         <button data-tab="customersTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Customers</button>
+        <button data-tab="followupsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Follow-Ups &amp; Carts</button>
         <button data-tab="settingsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Payment &amp; Courier Setup</button>
         <a href="/" class="px-3 py-1.5 rounded-full border border-[#4A443C] hover:bg-[#2E2A25]">View Store</a>
         <button id="adminUndoBtn" type="button" disabled class="px-3 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730] disabled:opacity-40" title="Undo last action (Ctrl+Z)">↶ Undo (0)</button>
@@ -947,6 +948,91 @@
         </div>
       </section>
 
+      <!-- TAB: FOLLOW-UPS & ABANDONED CARTS -->
+      <section id="followupsTab" class="tab-panel hidden space-y-6">
+        <!-- Abandoned Carts -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
+          <div class="px-5 py-4 border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-base text-[#1F1D1A]">Abandoned Carts (কার্টে যোগ করেছে কিন্তু অর্ডার করেনি)</h2>
+              <p class="text-xs text-[#645E56]">যারা প্রোডাক্ট কার্টে রেখে চলে গেছে, তাদের WhatsApp বা Email-এ রিমাইন্ডার মেসেজ পাঠান।</p>
+            </div>
+            <span id="abandonedCountBadge" class="text-xs px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold">0 Carts</span>
+          </div>
+          <div class="p-4 bg-[#FAF7F2] border-b border-[#E6DEC8] text-xs space-y-2.5">
+            <div>
+              <label class="font-semibold text-[#1F1D1A]">Abandoned Cart Message Template (এডিট করতে পারেন):</label>
+              <input id="abandonedMsgTpl" type="text" value="Assalamu Alaikum {name}! You left {products} (৳{total}) in your Aureva Skincare bag. Complete your order now on aurevaskincarebd.com before stock runs out!" class="w-full mt-1 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="bulkAbEmailBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-sky-600 text-white font-semibold hover:bg-sky-700">Bulk Email Selected ↗</button>
+              <button id="bulkAbWaBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Bulk WhatsApp Selected ↗</button>
+              <span id="bulkAbHint" class="text-[11px] text-[#645E56]">একাধিক কাস্টমার সিলেক্ট করে একসাথে মেসেজ পাঠান</span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F2ECE1] text-[#645E56] uppercase">
+                <tr>
+                  <th class="px-3 py-3"><input id="selectAllAbCb" type="checkbox" class="accent-[#1F1D1A]" /></th>
+                  <th class="px-4 py-3">Customer</th>
+                  <th class="px-4 py-3">Cart Items</th>
+                  <th class="px-4 py-3">Subtotal</th>
+                  <th class="px-4 py-3">Last Active</th>
+                  <th class="px-4 py-3">Send Update</th>
+                </tr>
+              </thead>
+              <tbody id="abandonedCartsBody" class="divide-y divide-[#EFE8D8]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Post-Purchase Refill & Loyalty Reminders -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
+          <div class="px-5 py-4 border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-semibold text-base text-[#1F1D1A]">Post-Purchase Follow-Ups (১ মাস / ১.৫ মাস বা নির্দিষ্ট দিন পর)</h2>
+              <p class="text-xs text-[#645E56]">কাস্টমার কেনার নির্দিষ্ট দিন পর রিফিল বা নতুন অফারের কাস্টম মেসেজ WhatsApp এবং Email-এ পাঠান।</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="followupDaysPreset" class="px-3 py-1.5 rounded-xl border border-[#DFD5C3] bg-white font-semibold">
+                <option value="0">All Orders (0+ Days)</option>
+                <option value="30" selected>30+ Days Ago (1 Month)</option>
+                <option value="45">45+ Days Ago (1.5 Months)</option>
+                <option value="60">60+ Days Ago (2 Months)</option>
+                <option value="custom">Custom Days...</option>
+              </select>
+              <input id="followupCustomDays" type="number" min="0" value="30" class="hidden w-20 px-2.5 py-1.5 rounded-xl border border-[#DFD5C3]" placeholder="Days" />
+            </div>
+          </div>
+          <div class="p-4 bg-[#FAF7F2] border-b border-[#E6DEC8] text-xs space-y-2.5">
+            <div>
+              <label class="font-semibold text-[#1F1D1A]">Custom Follow-Up Message ({name}, {products} অটোমেটিক বসবে):</label>
+              <textarea id="followupMsgTpl" rows="2" class="w-full mt-1 px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white">Assalamu Alaikum {name}! Hope you are loving your {products} from Aureva Skincare. It's been a while—let us know if you'd like a refill or a free routine check on aurevaskincarebd.com!</textarea>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="bulkFuEmailBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-sky-600 text-white font-semibold hover:bg-sky-700">Bulk Email Selected ↗</button>
+              <button id="bulkFuWaBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Bulk WhatsApp Selected ↗</button>
+              <button id="bulkFuRemindedBtn" type="button" class="px-3.5 py-1.5 rounded-full border border-[#DFD5C3] bg-white font-semibold hover:bg-[#EFE8D8]">Mark Selected Reminded ✓</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#F2ECE1] text-[#645E56] uppercase">
+                <tr>
+                  <th class="px-3 py-3"><input id="selectAllFuCb" type="checkbox" class="accent-[#1F1D1A]" /></th>
+                  <th class="px-4 py-3">Customer</th>
+                  <th class="px-4 py-3">Purchased Products</th>
+                  <th class="px-4 py-3">Order Date &amp; Age</th>
+                  <th class="px-4 py-3">Follow-Up Actions</th>
+                </tr>
+              </thead>
+              <tbody id="followupsBody" class="divide-y divide-[#EFE8D8]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 4: SETTINGS -->
       <section id="settingsTab" class="tab-panel hidden bg-white rounded-2xl border border-[#E6DEC8] p-6 space-y-6">
         <div>
@@ -1211,7 +1297,7 @@
 
     async function loadDashboard() {
       try {
-        const [healthRes, ordersRes, consultsRes, settingsRes, productsRes, siteCfgRes, reportsRes, couponsRes, customersRes, visitorsRes] = await Promise.all([
+        const [healthRes, ordersRes, consultsRes, settingsRes, productsRes, siteCfgRes, reportsRes, couponsRes, customersRes, visitorsRes, abandonedRes] = await Promise.all([
           fetch("/api/health"),
           fetch(`/api/orders?key=${encodeURIComponent(adminKey)}`),
           fetch(`/api/consultations?key=${encodeURIComponent(adminKey)}`),
@@ -1221,7 +1307,8 @@
           fetch(`/api/reports/summary?key=${encodeURIComponent(adminKey)}`),
           fetch(`/api/coupons?key=${encodeURIComponent(adminKey)}`),
           fetch(`/api/customers?key=${encodeURIComponent(adminKey)}`),
-          fetch(`/api/visitors/summary?key=${encodeURIComponent(adminKey)}`)
+          fetch(`/api/visitors/summary?key=${encodeURIComponent(adminKey)}`),
+          fetch(`/api/abandoned-carts?key=${encodeURIComponent(adminKey)}`)
         ]);
 
         if (!ordersRes.ok) {
@@ -1247,6 +1334,9 @@
         const coupons = couponsRes.ok ? await couponsRes.json() : [];
         const customers = customersRes.ok ? await customersRes.json() : [];
         const visitorsData = visitorsRes && visitorsRes.ok ? await visitorsRes.json() : null;
+        const abandonedData = abandonedRes && abandonedRes.ok ? await abandonedRes.json() : [];
+        window.__adminAbandoned = abandonedData;
+        renderFollowupsTab();
         if (visitorsData) renderVisitorsTab(visitorsData);
         const gaInp = document.getElementById("gaMeasurementIdInput");
         if (gaInp && settings?.GA_MEASUREMENT_ID) gaInp.value = settings.GA_MEASUREMENT_ID;
@@ -2023,6 +2113,165 @@
         e.preventDefault();
         runAdminUndo();
       }
+    });
+
+    function buildWaHref(phone, text) {
+      let digits = String(phone || "").replace(/\D/g, "");
+      if (digits.startsWith("01") && digits.length === 11) digits = "88" + digits;
+      return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+    }
+
+    function renderFollowupsTab() {
+      const carts = window.__adminAbandoned || [];
+      const badge = document.getElementById("abandonedCountBadge");
+      if (badge) badge.textContent = `${carts.length} Cart${carts.length === 1 ? "" : "s"}`;
+      const abBody = document.getElementById("abandonedCartsBody");
+      const abTpl = document.getElementById("abandonedMsgTpl")?.value || "Assalamu Alaikum {name}! You left {products} in your Aureva bag.";
+      if (abBody) {
+        abBody.innerHTML = carts.length === 0
+          ? '<tr><td colspan="6" class="px-4 py-6 text-center text-[#645E56]">No abandoned carts recorded yet.</td></tr>'
+          : carts.map(c => {
+              const msg = abTpl.replace(/\{name\}/g, c.name || "there").replace(/\{products\}/g, c.itemsSummary || "skincare items").replace(/\{total\}/g, Number(c.subtotal || 0).toLocaleString());
+              const waUrl = c.phone ? buildWaHref(c.phone, msg) : "";
+              const mailUrl = c.email ? `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent("Your Aureva Skincare Bag is Waiting")}&body=${encodeURIComponent(msg)}` : "";
+              return `<tr class="hover:bg-[#FAF7F2]">
+                <td class="px-3 py-3"><input type="checkbox" data-ab-id="${c.id}" class="ab-select-cb accent-[#1F1D1A]" /></td>
+                <td class="px-4 py-3"><p class="font-semibold">${c.name || "Guest"}</p><p class="text-[#645E56] font-mono">${c.phone || "-"}</p>${c.email ? `<p class="text-[11px] text-[#645E56]">${c.email}</p>` : ""}</td>
+                <td class="px-4 py-3 max-w-[220px]">${c.itemsSummary || "-"}</td>
+                <td class="px-4 py-3 font-bold">৳${Number(c.subtotal || 0).toLocaleString()}</td>
+                <td class="px-4 py-3 text-[#645E56]">${c.updatedAt ? new Date(c.updatedAt).toLocaleString() : "-"}</td>
+                <td class="px-4 py-3"><div class="flex flex-wrap gap-1.5">
+                  ${waUrl ? `<a href="${waUrl}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp ↗</a>` : ""}
+                  ${mailUrl ? `<a href="${mailUrl}" class="px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Email ↗</a>` : ""}
+                  <button type="button" data-del-ab="${c.id}" class="del-ab-btn px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-700">Delete</button>
+                </div></td>
+              </tr>`;
+            }).join("");
+        abBody.querySelectorAll(".del-ab-btn").forEach(b => {
+          b.addEventListener("click", async () => {
+            const r = await fetch(`/api/abandoned-carts/${encodeURIComponent(b.dataset.delAb)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+            if (r.ok) { showToast("Removed abandoned cart!"); loadDashboard(); }
+          });
+        });
+      }
+
+      const presetVal = document.getElementById("followupDaysPreset")?.value || "30";
+      const customInp = document.getElementById("followupCustomDays");
+      if (customInp) customInp.classList.toggle("hidden", presetVal !== "custom");
+      const minDays = presetVal === "custom" ? (Number(customInp?.value) || 0) : Number(presetVal);
+      const fuTpl = document.getElementById("followupMsgTpl")?.value || "Assalamu Alaikum {name}! Hope you love {products}.";
+
+      const nowMs = Date.now();
+      const allOrds = (window.__adminAllOrders || []).filter(o => {
+        if (String(o.deliveryStatus || "").toUpperCase() === "CANCELLED") return false;
+        const ageDays = Math.floor((nowMs - new Date(o.createdAt || nowMs).getTime()) / 86400000);
+        return ageDays >= minDays;
+      });
+      const fuBody = document.getElementById("followupsBody");
+      if (fuBody) {
+        fuBody.innerHTML = allOrds.length === 0
+          ? `<tr><td colspan="5" class="px-4 py-6 text-center text-[#645E56]">No orders from ${minDays}+ days ago yet.</td></tr>`
+          : allOrds.map(o => {
+              const ageDays = Math.floor((nowMs - new Date(o.createdAt || nowMs).getTime()) / 86400000);
+              const msg = fuTpl.replace(/\{name\}/g, o.name || "Customer").replace(/\{products\}/g, o.itemsSummary || "your skincare products");
+              const waUrl = o.phone ? buildWaHref(o.phone, msg) : "";
+              const mailUrl = o.email ? `mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent("Checking in on your Aureva Skincare Routine")}&body=${encodeURIComponent(msg)}` : "";
+              return `<tr class="hover:bg-[#FAF7F2]">
+                <td class="px-3 py-3"><input type="checkbox" data-fu-ref="${o.orderRef}" class="fu-select-cb accent-[#1F1D1A]" /></td>
+                <td class="px-4 py-3"><p class="font-semibold">${o.name}</p><p class="text-[#645E56] font-mono">${o.phone}</p>${o.email ? `<p class="text-[11px] text-[#645E56]">${o.email}</p>` : ""}</td>
+                <td class="px-4 py-3 max-w-[220px]"><p>${o.itemsSummary || "-"}</p><p class="text-[10px] text-[#8C7355]">${o.orderRef}</p></td>
+                <td class="px-4 py-3 text-[#645E56]">${new Date(o.createdAt).toLocaleDateString()}<br><span class="font-semibold text-[#1F1D1A]">${ageDays} days ago</span>${o.remindedAt ? `<br><span class="text-[10px] text-emerald-700 font-semibold">Reminded ✓</span>` : ""}</td>
+                <td class="px-4 py-3"><div class="flex flex-wrap gap-1.5">
+                  ${waUrl ? `<a href="${waUrl}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp ↗</a>` : ""}
+                  ${mailUrl ? `<a href="${mailUrl}" class="px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Email ↗</a>` : ""}
+                  <button type="button" data-mark-rem="${o.orderRef}" class="mark-rem-btn px-2.5 py-1 rounded border border-[#DFD5C3] hover:bg-[#F2ECE1]">Mark Reminded</button>
+                </div></td>
+              </tr>`;
+            }).join("");
+        fuBody.querySelectorAll(".mark-rem-btn").forEach(b => {
+          b.addEventListener("click", async () => {
+            const r = await fetch(`/api/orders/${encodeURIComponent(b.dataset.markRem)}/reminded?key=${encodeURIComponent(adminKey)}`, { method: "POST" });
+            if (r.ok) { showToast("Marked as reminded!"); loadDashboard(); }
+          });
+        });
+      }
+    }
+    document.getElementById("selectAllAbCb")?.addEventListener("change", (e) => {
+      document.querySelectorAll(".ab-select-cb").forEach(cb => { cb.checked = e.target.checked; });
+    });
+    document.getElementById("selectAllFuCb")?.addEventListener("change", (e) => {
+      document.querySelectorAll(".fu-select-cb").forEach(cb => { cb.checked = e.target.checked; });
+    });
+
+    function runBulkWaQueue(items) {
+      if (!items.length) { showToast("No valid phone numbers selected."); return; }
+      let idx = 0;
+      const openNext = () => {
+        if (idx >= items.length) { showToast(`Completed ${items.length} WhatsApp messages!`); return; }
+        const cur = items[idx++];
+        window.open(buildWaHref(cur.phone, cur.msg), "_blank");
+        if (idx < items.length) {
+          setTimeout(() => {
+            if (confirm(`Opened WhatsApp for ${cur.name} (${idx}/${items.length}). Open next (${items[idx].name})?`)) openNext();
+          }, 400);
+        }
+      };
+      openNext();
+    }
+
+    document.getElementById("bulkAbEmailBtn")?.addEventListener("click", () => {
+      const ids = new Set(Array.from(document.querySelectorAll(".ab-select-cb:checked")).map(c => c.dataset.abId));
+      const sel = (window.__adminAbandoned || []).filter(c => ids.has(c.id) && c.email);
+      if (!sel.length) { showToast("Select abandoned carts that have an Email address."); return; }
+      const tpl = document.getElementById("abandonedMsgTpl")?.value || "";
+      const body = tpl.replace(/\{name\}/g, "Customer").replace(/\{products\}/g, "your selected skincare items").replace(/\{total\}/g, "");
+      const bcc = sel.map(c => c.email).join(",");
+      window.location.href = `mailto:?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent("Your Aureva Skincare Bag is Waiting")}&body=${encodeURIComponent(body)}`;
+    });
+
+    document.getElementById("bulkAbWaBtn")?.addEventListener("click", () => {
+      const ids = new Set(Array.from(document.querySelectorAll(".ab-select-cb:checked")).map(c => c.dataset.abId));
+      const tpl = document.getElementById("abandonedMsgTpl")?.value || "";
+      const sel = (window.__adminAbandoned || []).filter(c => ids.has(c.id) && c.phone).map(c => ({
+        name: c.name || "Customer",
+        phone: c.phone,
+        msg: tpl.replace(/\{name\}/g, c.name || "there").replace(/\{products\}/g, c.itemsSummary || "skincare items").replace(/\{total\}/g, Number(c.subtotal || 0).toLocaleString())
+      }));
+      runBulkWaQueue(sel);
+    });
+
+    document.getElementById("bulkFuEmailBtn")?.addEventListener("click", () => {
+      const refs = new Set(Array.from(document.querySelectorAll(".fu-select-cb:checked")).map(c => c.dataset.fuRef));
+      const sel = (window.__adminAllOrders || []).filter(o => refs.has(o.orderRef) && o.email);
+      if (!sel.length) { showToast("Select orders that have a customer Email address."); return; }
+      const tpl = document.getElementById("followupMsgTpl")?.value || "";
+      const body = tpl.replace(/\{name\}/g, "Customer").replace(/\{products\}/g, "your Aureva skincare products");
+      const bcc = sel.map(o => o.email).join(",");
+      window.location.href = `mailto:?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent("Checking in on your Aureva Skincare Routine")}&body=${encodeURIComponent(body)}`;
+    });
+
+    document.getElementById("bulkFuWaBtn")?.addEventListener("click", () => {
+      const refs = new Set(Array.from(document.querySelectorAll(".fu-select-cb:checked")).map(c => c.dataset.fuRef));
+      const tpl = document.getElementById("followupMsgTpl")?.value || "";
+      const sel = (window.__adminAllOrders || []).filter(o => refs.has(o.orderRef) && o.phone).map(o => ({
+        name: o.name || "Customer",
+        phone: o.phone,
+        msg: tpl.replace(/\{name\}/g, o.name || "Customer").replace(/\{products\}/g, o.itemsSummary || "your skincare products")
+      }));
+      runBulkWaQueue(sel);
+    });
+
+    document.getElementById("bulkFuRemindedBtn")?.addEventListener("click", async () => {
+      const refs = Array.from(document.querySelectorAll(".fu-select-cb:checked")).map(c => c.dataset.fuRef).filter(Boolean);
+      if (!refs.length) { showToast("Select at least 1 order first."); return; }
+      await Promise.all(refs.map(ref => fetch(`/api/orders/${encodeURIComponent(ref)}/reminded?key=${encodeURIComponent(adminKey)}`, { method: "POST" })));
+      showToast(`Marked ${refs.length} order(s) as reminded!`);
+      loadDashboard();
+    });
+
+    ["followupDaysPreset", "followupCustomDays", "followupMsgTpl", "abandonedMsgTpl"].forEach(id => {
+      document.getElementById(id)?.addEventListener("input", renderFollowupsTab);
+      document.getElementById(id)?.addEventListener("change", renderFollowupsTab);
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {

@@ -777,7 +777,10 @@
           </div>
         </form>
         <div class="space-y-2">
-          <p class="font-bold uppercase tracking-wider text-[#463E38]">My Order History</p>
+          <div class="flex items-center justify-between">
+            <p class="font-bold uppercase tracking-wider text-[#463E38]">My Order History (Live Tracking)</p>
+            <button id="refreshCustOrdersBtn" type="button" class="text-[11px] font-semibold text-[#8C7355] hover:text-[#1F1D1A] underline">Refresh Live Status ↻</button>
+          </div>
           <div id="custOrdersList" class="space-y-2.5 max-h-72 overflow-y-auto pr-0.5"></div>
         </div>
       </div>
@@ -2540,11 +2543,26 @@
             ? '<p class="text-[#645E56] py-3">No orders placed with this phone number yet.</p>'
             : list.map(o => {
                 const st = String(o.deliveryStatus || o.orderStatus || "").toUpperCase();
-                const stBadge = st === "DELIVERED"
+                const cs = String(o.courier?.status || "").trim();
+                const isDeliv = st === "DELIVERED" || (/delivered/i.test(cs) && !/partial|cancel|return/i.test(cs));
+                const isCanc = st === "CANCELLED" || /cancel|return/i.test(cs);
+                const hasCourier = Boolean(o.courier && o.courier.trackingCode);
+                const stepNum = isDeliv ? 4 : (hasCourier ? 3 : (o.paymentStatus === "PAID" ? 2 : 1));
+                const stBadge = isDeliv
                   ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Delivered</span>'
-                  : (st === "CANCELLED"
+                  : (isCanc
                     ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">Cancelled</span>'
-                    : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Processing</span>');
+                    : (hasCourier
+                      ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">Shipped${cs ? " • " + cs : ""}</span>`
+                      : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Processing</span>'));
+                const progressHtml = isCanc
+                  ? '<div class="text-[10px] font-semibold text-rose-700 bg-rose-50 px-2.5 py-1.5 rounded-lg">Order Cancelled / Returned</div>'
+                  : `<div class="grid grid-cols-4 gap-1 text-center text-[9px] font-semibold pt-1">
+                      ${["Placed", "Confirmed", "Shipped", "Delivered"].map((lbl, si) => {
+                        const done = stepNum >= (si + 1);
+                        return `<div><div class="h-1.5 rounded-full mb-1 ${done ? "bg-emerald-600" : "bg-[#EFE5D8]"}"></div><span class="${done ? "text-emerald-800" : "text-[#8C7355]"}">${lbl}</span></div>`;
+                      }).join("")}
+                    </div>`;
                 const itemsHtml = Array.isArray(o.items) && o.items.length
                   ? o.items.map(it => `${it.name || it.id}${it.size ? " (" + it.size + ")" : ""} × ${it.qty || 1}`).join(", ")
                   : (o.itemsSummary || "-");
@@ -2555,6 +2573,7 @@
                     ${stBadge}
                   </div>
                   ${dateStr ? `<p class="text-[10px] text-[#8C7355]">Date: ${dateStr}</p>` : ""}
+                  ${progressHtml}
                   <p class="text-[11px] text-[#1F1D1A] leading-snug"><strong>Products:</strong> ${itemsHtml}</p>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#645E56] pt-1 border-t border-[#F5ECE3]">
                     <span>${o.paymentMethod || "COD"} • ${o.paymentStatus || ""}</span>
@@ -2659,6 +2678,7 @@
         }
       });
 
+      document.getElementById("refreshCustOrdersBtn")?.addEventListener("click", loadCustomerOrders);
       document.getElementById("custLogoutBtn")?.addEventListener("click", () => {
         custToken = ""; custInfo = null;
         try { localStorage.removeItem("aureva_cust_token"); localStorage.removeItem("aureva_cust_info"); } catch {}
@@ -3092,6 +3112,53 @@
         });
       });
     })();
+    const AUREVA_CART_SID = (() => {
+      try {
+        let sid = localStorage.getItem("aureva_cart_sid");
+        if (!sid) { sid = "SID-" + Math.random().toString(36).slice(2, 10).toUpperCase(); localStorage.setItem("aureva_cart_sid", sid); }
+        return sid;
+      } catch { return "SID-" + Date.now(); }
+    })();
+    let abandonedTimer = null;
+    function syncAbandonedCart() {
+      clearTimeout(abandonedTimer);
+      abandonedTimer = setTimeout(() => {
+        try {
+          const entries = Object.entries(state.cart || {}).filter(([, q]) => q > 0);
+          const nm = (document.getElementById("orderName")?.value || custProfile?.name || "").trim();
+          const ph = (document.getElementById("orderPhone")?.value || custProfile?.phone || "").trim();
+          const em = (document.getElementById("orderEmail")?.value || custProfile?.email || "").trim();
+          if (entries.length === 0) {
+            fetch("/api/abandoned-carts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ cartSessionId: AUREVA_CART_SID, phone: ph, items: [] })
+            }).catch(() => {});
+            return;
+          }
+          if (!ph && !custProfile?.phone) return;
+          const items = entries.map(([id, qty]) => {
+            const p = PRODUCTS.find(x => x.id === id);
+            return p ? { id: p.id, name: p.name, size: p.size || "", qty, price: getEffectivePrice(p) } : null;
+          }).filter(Boolean);
+          const subtotal = items.reduce((s, it) => s + (it.price * it.qty), 0);
+          const itemsSummary = items.map(it => `${it.name}${it.size ? " (" + it.size + ")" : ""} ×${it.qty}`).join(", ");
+          fetch("/api/abandoned-carts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cartSessionId: AUREVA_CART_SID, name: nm, phone: ph, email: em, items, itemsSummary, subtotal })
+          }).catch(() => {});
+        } catch {}
+      }, 900);
+    }
+    ["orderName", "orderPhone", "orderEmail"].forEach(eid => {
+      document.getElementById(eid)?.addEventListener("blur", syncAbandonedCart);
+    });
+    const origAddToCart = addToCart;
+    addToCart = function(id) { origAddToCart(id); syncAbandonedCart(); };
+    const origUpdateQty = updateCartQty;
+    updateCartQty = function(id, delta) { origUpdateQty(id, delta); syncAbandonedCart(); };
+
     (function trackStoreVisit() {
       try {
         if (localStorage.getItem("aureva_admin_key") || localStorage.getItem("aureva_ignore_visits") === "1") {
