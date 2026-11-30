@@ -57,6 +57,7 @@
         <button data-tab="customersTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Customers</button>
         <button data-tab="settingsTab" class="nav-tab px-3.5 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730]">Payment &amp; Courier Setup</button>
         <a href="/" class="px-3 py-1.5 rounded-full border border-[#4A443C] hover:bg-[#2E2A25]">View Store</a>
+        <button id="adminUndoBtn" type="button" disabled class="px-3 py-1.5 rounded-full bg-[#2E2A25] text-[#FAF7F2] hover:bg-[#3D3730] disabled:opacity-40" title="Undo last action (Ctrl+Z)">↶ Undo (0)</button>
         <button id="logoutBtn" class="px-3 py-1.5 rounded-full border border-red-400/50 text-red-200 hover:bg-red-900/30">Logout</button>
       </div>
     </header>
@@ -1275,9 +1276,18 @@
               <td class="px-4 py-3 font-bold">৳${Number(o.total || 0).toLocaleString()}</td>
               <td class="px-4 py-3 space-y-1">
                 <span class="inline-block px-2 py-0.5 rounded-full font-medium ${o.paymentStatus === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${o.paymentMethod} • ${o.paymentStatus}</span>
-                <div>${String(o.deliveryStatus || "").toUpperCase() === "DELIVERED" || (o.courier && /delivered/i.test(String(o.courier.status || "")) && !/partial|cancel|return/i.test(String(o.courier.status || "")))
-                  ? '<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-semibold">DELIVERED</span>'
-                  : `<button type="button" data-mark-deliv="${o.orderRef}" class="mark-deliv-btn px-2 py-0.5 rounded-full border border-[#DFD5C3] text-[10px] font-medium hover:bg-emerald-50">Confirm Delivered</button> <button type="button" data-mark-cancel="${o.orderRef}" class="mark-cancel-btn px-2 py-0.5 rounded-full border border-rose-200 text-rose-700 text-[10px] font-medium hover:bg-rose-50">Cancel</button>`}</div>
+                <div>${(() => {
+                  const ds = String(o.deliveryStatus || "").toUpperCase();
+                  const os = String(o.orderStatus || "").toUpperCase();
+                  const cs = String(o.courier?.status || "");
+                  if (ds === "DELIVERED" || (/delivered/i.test(cs) && !/partial|cancel|return/i.test(cs))) {
+                    return '<span class="inline-block px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-semibold">DELIVERED</span>';
+                  }
+                  if (ds === "CANCELLED" || os === "CANCELLED" || /cancel|return/i.test(cs)) {
+                    return '<span class="inline-block px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-semibold">CANCELLED</span>';
+                  }
+                  return `<button type="button" data-mark-deliv="${o.orderRef}" class="mark-deliv-btn px-2 py-0.5 rounded-full border border-[#DFD5C3] text-[10px] font-medium hover:bg-emerald-50">Confirm Delivered</button> <button type="button" data-mark-cancel="${o.orderRef}" class="mark-cancel-btn px-2 py-0.5 rounded-full border border-rose-200 text-rose-700 text-[10px] font-medium hover:bg-rose-50">Cancel</button>`;
+                })()}</div>
               </td>
               <td class="px-4 py-3">${o.courier ? (() => {
                 const tc = o.courier.trackingCode || "";
@@ -1367,7 +1377,15 @@
         document.querySelectorAll(".del-prod-btn").forEach(btn => {
           btn.addEventListener("click", async () => {
             const id = btn.getAttribute("data-del-prod");
+            const snapProd = (window.__adminProducts || []).find(p => p.id === id);
             const res = await fetch(`/api/products/${encodeURIComponent(id)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+            if (res.ok && snapProd && window.__pushAdminUndo) {
+              window.__pushAdminUndo(`Restore Product ${snapProd.name}`, async () => {
+                await fetch(`/api/products/restore?key=${encodeURIComponent(adminKey)}`, {
+                  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: snapProd })
+                });
+              });
+            }
             if (res.ok) { showToast("Product deleted!"); loadDashboard(); }
           });
         });
@@ -1926,7 +1944,15 @@
       if (delOrd) {
         const ref = delOrd.getAttribute("data-del-order");
         if (!confirm(`Delete order ${ref}?`)) return;
+        const snapOrd = (window.__adminAllOrders || []).find(o => o.orderRef === ref);
         const r = await fetch(`/api/orders/${encodeURIComponent(ref)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
+        if (r.ok && snapOrd && window.__pushAdminUndo) {
+          window.__pushAdminUndo(`Restore Order ${ref}`, async () => {
+            await fetch(`/api/orders/restore?key=${encodeURIComponent(adminKey)}`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: snapOrd })
+            });
+          });
+        }
         if (r.ok) { showToast(`Order ${ref} deleted!`); loadDashboard(); }
         else showToast("Failed to delete order.");
         return;
@@ -1960,6 +1986,43 @@
       const r = await fetch(`/api/visitors?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
       if (r.ok) { showToast("Visitor counter reset to 0!"); loadDashboard(); }
       else showToast("Failed to reset counter.");
+    });
+
+    window.__adminUndoStack = [];
+    window.__pushAdminUndo = function(label, undoFn) {
+      window.__adminUndoStack.push({ label, undoFn });
+      if (window.__adminUndoStack.length > 20) window.__adminUndoStack.shift();
+      const btn = document.getElementById("adminUndoBtn");
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = `↶ Undo (${window.__adminUndoStack.length})`;
+        btn.title = `${label} (Ctrl+Z)`;
+      }
+    };
+    async function runAdminUndo() {
+      if (!window.__adminUndoStack.length) { showToast("Nothing to undo."); return; }
+      const item = window.__adminUndoStack.pop();
+      const btn = document.getElementById("adminUndoBtn");
+      if (btn) {
+        btn.disabled = window.__adminUndoStack.length === 0;
+        btn.textContent = `↶ Undo (${window.__adminUndoStack.length})`;
+      }
+      try {
+        await item.undoFn();
+        showToast(`Undone: ${item.label}`);
+        loadDashboard();
+      } catch {
+        showToast("Could not undo last action.");
+      }
+    }
+    document.getElementById("adminUndoBtn")?.addEventListener("click", runAdminUndo);
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        const tag = (document.activeElement?.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea" || tag === "select") return;
+        e.preventDefault();
+        runAdminUndo();
+      }
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
@@ -2060,6 +2123,10 @@
           <div class="relative w-20 h-20 rounded-lg overflow-hidden shrink-0 border border-[#DFD5C3] bg-white">
             <img src="${item.src}" class="w-full h-full object-cover" />
             <button type="button" data-hero-del="${i}" class="absolute top-1 right-1 bg-red-600 text-white text-[10px] w-4 h-4 rounded-full leading-none">×</button>
+            <div class="absolute bottom-1 left-1 flex gap-1">
+              ${i > 0 ? `<button type="button" data-hero-up="${i}" class="bg-black/75 text-white text-[10px] px-1.5 py-0.5 rounded leading-none" title="Move Up">↑</button>` : ""}
+              ${i < heroImagesList.length - 1 ? `<button type="button" data-hero-dn="${i}" class="bg-black/75 text-white text-[10px] px-1.5 py-0.5 rounded leading-none" title="Move Down">↓</button>` : ""}
+            </div>
           </div>
           <div class="flex-1 space-y-1.5 text-xs min-w-0">
             <input type="text" data-hero-field="name" data-hero-idx="${i}" value="${(item.name || "").replace(/"/g, '&quot;')}" placeholder="Slide Name (clickable)..." class="hero-slide-input w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
@@ -2083,6 +2150,18 @@
           const idx = Number(el.dataset.heroIdx);
           const field = el.dataset.heroField;
           if (heroImagesList[idx]) heroImagesList[idx][field] = el.value;
+        });
+      });
+      box.querySelectorAll("[data-hero-up]").forEach(b => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.heroUp);
+          if (i > 0) { const t = heroImagesList[i-1]; heroImagesList[i-1] = heroImagesList[i]; heroImagesList[i] = t; renderHeroPreview(); }
+        });
+      });
+      box.querySelectorAll("[data-hero-dn]").forEach(b => {
+        b.addEventListener("click", () => {
+          const i = Number(b.dataset.heroDn);
+          if (i < heroImagesList.length - 1) { const t = heroImagesList[i+1]; heroImagesList[i+1] = heroImagesList[i]; heroImagesList[i] = t; renderHeroPreview(); }
         });
       });
       box.querySelectorAll("[data-hero-del]").forEach(btn => {

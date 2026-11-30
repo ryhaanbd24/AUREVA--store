@@ -755,16 +755,30 @@
       </div>
 
       <div id="custLoggedView" class="hidden space-y-4 text-xs">
-        <div class="p-3.5 rounded-2xl bg-white border border-[#E6DEC8] flex items-center justify-between">
+        <div class="p-3.5 rounded-2xl bg-white border border-[#E6DEC8] flex items-center justify-between gap-2">
           <div>
             <p id="custProfileName" class="font-bold text-sm text-[#1F1D1A]"></p>
             <p id="custProfilePhone" class="text-[#645E56]"></p>
           </div>
-          <button id="custLogoutBtn" type="button" class="px-3 py-1.5 rounded-full border border-[#DFD5C3] font-semibold hover:bg-[#F2ECE1]">Logout</button>
+          <div class="flex items-center gap-1.5">
+            <button id="custToggleEditProfileBtn" type="button" class="px-3 py-1.5 rounded-full bg-[#FAF7F2] border border-[#DFD5C3] font-semibold hover:bg-[#EFE8D8]">Edit Profile</button>
+            <button id="custLogoutBtn" type="button" class="px-3 py-1.5 rounded-full border border-[#DFD5C3] font-semibold hover:bg-[#F2ECE1]">Logout</button>
+          </div>
         </div>
+        <form id="custEditProfileForm" class="hidden p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#E6DEC8] space-y-2.5">
+          <p class="font-bold text-[#1F1D1A]">Update Your Profile</p>
+          <input id="custEditName" type="text" required placeholder="Full Name" class="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD5C3]" />
+          <input id="custEditEmail" type="email" placeholder="Email (Optional)" class="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD5C3]" />
+          <input id="custEditAddress" type="text" placeholder="Delivery Address" class="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD5C3]" />
+          <input id="custEditPass" type="password" placeholder="New Password (Optional, min 4 chars)" class="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD5C3]" />
+          <div class="flex justify-end gap-2">
+            <button id="custCancelEditBtn" type="button" class="px-3 py-1.5 rounded-full border border-[#DFD5C3] bg-white font-semibold">Cancel</button>
+            <button type="submit" class="px-4 py-1.5 rounded-full bg-[#1F1D1A] text-white font-semibold">Save Profile</button>
+          </div>
+        </form>
         <div class="space-y-2">
           <p class="font-bold uppercase tracking-wider text-[#463E38]">My Order History</p>
-          <div id="custOrdersList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+          <div id="custOrdersList" class="space-y-2.5 max-h-72 overflow-y-auto pr-0.5"></div>
         </div>
       </div>
     </div>
@@ -2524,7 +2538,32 @@
           const list = data.orders || [];
           box.innerHTML = list.length === 0
             ? '<p class="text-[#645E56] py-3">No orders placed with this phone number yet.</p>'
-            : list.map(o => `<div class="p-3 rounded-xl bg-white border border-[#E6DEC8] space-y-1"><div class="flex justify-between font-bold"><span>${o.orderRef}</span><span>৳${Number(o.total || 0).toLocaleString()}</span></div><p class="text-[11px] text-[#645E56]">${o.paymentMethod} • ${o.paymentStatus}</p>${o.courier ? `<p class="text-[11px] text-emerald-700">Courier: ${o.courier.provider} (${o.courier.trackingCode}) ${o.courier.trackingUrl ? `<a href="${o.courier.trackingUrl}" target="_blank" class="underline font-semibold">Track →</a>` : ""}</p>` : ""}</div>`).join("");
+            : list.map(o => {
+                const st = String(o.deliveryStatus || o.orderStatus || "").toUpperCase();
+                const stBadge = st === "DELIVERED"
+                  ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Delivered</span>'
+                  : (st === "CANCELLED"
+                    ? '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">Cancelled</span>'
+                    : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Processing</span>');
+                const itemsHtml = Array.isArray(o.items) && o.items.length
+                  ? o.items.map(it => `${it.name || it.id}${it.size ? " (" + it.size + ")" : ""} × ${it.qty || 1}`).join(", ")
+                  : (o.itemsSummary || "-");
+                const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleString() : "";
+                return `<div class="p-3.5 rounded-xl bg-white border border-[#E6DEC8] space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-[#1F1D1A]">${o.orderRef}</span>
+                    ${stBadge}
+                  </div>
+                  ${dateStr ? `<p class="text-[10px] text-[#8C7355]">Date: ${dateStr}</p>` : ""}
+                  <p class="text-[11px] text-[#1F1D1A] leading-snug"><strong>Products:</strong> ${itemsHtml}</p>
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#645E56] pt-1 border-t border-[#F5ECE3]">
+                    <span>${o.paymentMethod || "COD"} • ${o.paymentStatus || ""}</span>
+                    <span class="font-bold text-[#1F1D1A]">Total: ৳${Number(o.total || 0).toLocaleString()}</span>
+                  </div>
+                  ${o.couponCode ? `<p class="text-[11px] text-emerald-700 font-semibold">Coupon Used: ${o.couponCode} (-৳${Number(o.discount || 0).toLocaleString()})</p>` : ""}
+                  ${o.courier ? `<p class="text-[11px] text-emerald-700">Courier: ${o.courier.provider} (${o.courier.trackingCode}) ${o.courier.trackingUrl ? `<a href="${o.courier.trackingUrl}" target="_blank" class="underline font-semibold">Track →</a>` : ""}</p>` : ""}
+                </div>`;
+              }).join("");
         } catch {}
       }
 
@@ -2580,6 +2619,46 @@
           showToast("Account created!");
         } else { showToast(data.error || "Registration failed."); }
       });
+      document.getElementById("custToggleEditProfileBtn")?.addEventListener("click", () => {
+        const f = document.getElementById("custEditProfileForm");
+        if (!f) return;
+        f.classList.toggle("hidden");
+        if (!f.classList.contains("hidden") && custProfile) {
+          document.getElementById("custEditName").value = custProfile.name || "";
+          document.getElementById("custEditEmail").value = custProfile.email || "";
+          document.getElementById("custEditAddress").value = custProfile.address || "";
+          document.getElementById("custEditPass").value = "";
+        }
+      });
+      document.getElementById("custCancelEditBtn")?.addEventListener("click", () => {
+        document.getElementById("custEditProfileForm")?.classList.add("hidden");
+      });
+      document.getElementById("custEditProfileForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!custToken) return;
+        const payload = {
+          name: document.getElementById("custEditName").value.trim(),
+          email: document.getElementById("custEditEmail").value.trim(),
+          address: document.getElementById("custEditAddress").value.trim(),
+          newPassword: document.getElementById("custEditPass").value
+        };
+        const res = await fetch("/api/customers/profile", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${custToken}` },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.customer) {
+          custProfile = data.customer;
+          localStorage.setItem("aureva_cust_profile", JSON.stringify(custProfile));
+          syncCustomerUi();
+          document.getElementById("custEditProfileForm").classList.add("hidden");
+          showToast("Profile updated!");
+        } else {
+          showToast(data.error || "Could not update profile.");
+        }
+      });
+
       document.getElementById("custLogoutBtn")?.addEventListener("click", () => {
         custToken = ""; custInfo = null;
         try { localStorage.removeItem("aureva_cust_token"); localStorage.removeItem("aureva_cust_info"); } catch {}
