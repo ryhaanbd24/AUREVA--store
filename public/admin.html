@@ -969,8 +969,20 @@
               <input id="fuSenderEmail" type="email" placeholder="support@aurevaskincarebd.com" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             </div>
             <div>
-              <label class="block text-[#645E56] mb-1">Resend API Key (Optional — সরাসরি ইমেইল পাঠাতে)</label>
-              <input id="fuResendKey" type="password" placeholder="re_... (blank = open Email app)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+              <label class="block text-[#645E56] mb-1">Resend API Key (সরাসরি ইমেইল পাঠাতে)</label>
+              <input id="fuResendKey" type="password" placeholder="re_... (Direct Email API)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
+            <div>
+              <label class="block text-[#645E56] mb-1">WhatsApp Cloud Phone Number ID</label>
+              <input id="fuWaPhoneId" type="text" placeholder="Meta Phone Number ID (Direct WA)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
+            <div>
+              <label class="block text-[#645E56] mb-1">WhatsApp Cloud Access Token</label>
+              <input id="fuWaToken" type="password" placeholder="EAAG... (Direct WA Token)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
+            <div>
+              <label class="block text-[#645E56] mb-1">OR Custom WhatsApp Webhook URL</label>
+              <input id="fuWaWebhook" type="url" placeholder="https://... (Optional)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             </div>
           </div>
         </div>
@@ -1026,7 +1038,7 @@
                 <option value="0">All Delivered (0+ Days)</option>
                 <option value="custom">Custom Days...</option>
               </select>
-              <input id="followupCustomDays" type="number" min="0" value="30" class="hidden w-20 px-2.5 py-1.5 rounded-xl border border-[#DFD5C3]" placeholder="Days" />
+              <input id="followupCustomDays" type="number" min="0" value="30" class="hidden w-24 px-2.5 py-1.5 rounded-xl border border-[#DFD5C3]" placeholder="Days + Enter" />
             </div>
           </div>
           <div class="p-4 bg-[#FAF7F2] border-b border-[#E6DEC8] text-xs space-y-2.5">
@@ -1368,6 +1380,9 @@
         if (document.getElementById("fuSenderWa")) document.getElementById("fuSenderWa").value = settings?.FOLLOWUP_WHATSAPP || "";
         if (document.getElementById("fuSenderEmail")) document.getElementById("fuSenderEmail").value = settings?.FOLLOWUP_EMAIL || "";
         if (document.getElementById("fuResendKey")) document.getElementById("fuResendKey").value = settings?.RESEND_API_KEY || "";
+        if (document.getElementById("fuWaPhoneId")) document.getElementById("fuWaPhoneId").value = settings?.WHATSAPP_PHONE_ID || "";
+        if (document.getElementById("fuWaToken")) document.getElementById("fuWaToken").value = settings?.WHATSAPP_TOKEN || "";
+        if (document.getElementById("fuWaWebhook")) document.getElementById("fuWaWebhook").value = settings?.WHATSAPP_WEBHOOK_URL || "";
 
         const activeCouriers = Object.entries(health.couriersConfigured || {})
           .filter(([, ok]) => ok)
@@ -1640,15 +1655,23 @@
               const usedOrders = (window.__adminAllOrders || []).filter(o => String(o.couponCode || "").toUpperCase() === String(c.code).toUpperCase());
               const usedHtml = usedOrders.length === 0
                 ? '<span class="text-[#645E56]">0 times</span>'
-                : `<span class="font-semibold text-emerald-700">${usedOrders.length} order(s):</span> ` + usedOrders.slice(0, 3).map(o => `${o.name} (${o.phone})`).join(", ") + (usedOrders.length > 3 ? ` +${usedOrders.length - 3} more` : "");
+                : `<div class="space-y-1 max-h-32 overflow-y-auto pr-1"><p class="font-semibold text-emerald-700">Used ${usedOrders.length} time(s):</p>` + usedOrders.map(o => `<div class="text-[10px] bg-[#FAF7F2] px-2 py-1 rounded border border-[#EFE8D8]"><strong>${o.name}</strong> (${o.phone}) • ${o.orderRef} • -৳${Number(o.discount || 0).toLocaleString()}</div>`).join("") + `</div>`;
               const todayD = new Date(Date.now() + 6*3600*1000).toISOString().slice(0,10);
               const isExp = c.endDate && todayD > c.endDate;
-              return `<tr><td class="px-4 py-3 font-mono font-bold">${c.code}</td><td class="px-4 py-3">${c.type === "percent" ? c.value + "%" : "৳" + c.value}</td><td class="px-4 py-3">${c.minOrder ? "৳" + Number(c.minOrder).toLocaleString() : "None"}</td><td class="px-4 py-3 text-[11px]">${c.startDate || "Now"} → ${c.endDate || "No expiry"} ${isExp ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Expired</span>' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Active</span>'}</td><td class="px-4 py-3 text-[11px] max-w-[240px]">${usedHtml}</td><td class="px-4 py-3"><button type="button" data-del-coupon="${c.code}" class="del-coupon-btn px-2.5 py-1 rounded bg-red-600 text-white">Delete</button></td></tr>`;
+              const statusBadge = c.archived
+                ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-gray-200 text-gray-700 font-semibold">Deleted (History Kept)</span>'
+                : (isExp ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Expired</span>' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Active</span>');
+              const actionBtn = c.archived
+                ? `<button type="button" data-del-coupon="${c.code}" data-perm="true" class="del-coupon-btn px-2.5 py-1 rounded bg-rose-700 text-white text-[11px]">Delete History</button>`
+                : `<button type="button" data-del-coupon="${c.code}" class="del-coupon-btn px-2.5 py-1 rounded bg-amber-600 text-white text-[11px]">Disable &amp; Keep Data</button>`;
+              return `<tr class="${c.archived ? "opacity-75 bg-[#FAF7F2]" : ""}"><td class="px-4 py-3 font-mono font-bold">${c.code}</td><td class="px-4 py-3">${c.type === "percent" ? c.value + "%" : "৳" + c.value}</td><td class="px-4 py-3">${c.minOrder ? "৳" + Number(c.minOrder).toLocaleString() : "None"}</td><td class="px-4 py-3 text-[11px]">${c.startDate || "Now"} → ${c.endDate || "No expiry"} ${statusBadge}</td><td class="px-4 py-3 text-[11px] min-w-[220px]">${usedHtml}</td><td class="px-4 py-3">${actionBtn}</td></tr>`;
             }).join("");
         document.querySelectorAll(".del-coupon-btn").forEach(btn => {
           btn.addEventListener("click", async () => {
-            const res = await fetch(`/api/coupons/${encodeURIComponent(btn.dataset.delCoupon)}?key=${encodeURIComponent(adminKey)}`, { method: "DELETE" });
-            if (res.ok) { showToast("Coupon deleted!"); loadDashboard(); }
+            const isPerm = btn.dataset.perm === "true";
+            if (isPerm && !confirm(`Permanently delete ${btn.dataset.delCoupon} and its history?`)) return;
+            const res = await fetch(`/api/coupons/${encodeURIComponent(btn.dataset.delCoupon)}?key=${encodeURIComponent(adminKey)}${isPerm ? "&permanent=true" : ""}`, { method: "DELETE" });
+            if (res.ok) { showToast(isPerm ? "Coupon history permanently deleted!" : "Coupon disabled (usage data kept)!"); loadDashboard(); }
           });
         });
 
@@ -2236,7 +2259,14 @@
       const allOrds = (window.__adminAllOrders || []).filter(o => {
         const ds = String(o.deliveryStatus || "").toUpperCase();
         const cs = String(o.courier?.status || "");
-        return ds === "DELIVERED" || (/delivered/i.test(cs) && !/partial|cancel|return/i.test(cs));
+        const isDeliv = ds === "DELIVERED" || (/delivered/i.test(cs) && !/partial|cancel|return/i.test(cs));
+        if (!isDeliv) return false;
+        if (presetVal === "custom") {
+          const refD = o.deliveredAt || o.createdAt || nowMs;
+          const age = Math.max(0, Math.floor((nowMs - new Date(refD).getTime()) / 86400000));
+          return age >= minDays;
+        }
+        return true;
       });
       const fuBody = document.getElementById("followupsBody");
       if (fuBody) {
@@ -2256,13 +2286,13 @@
                 <td class="px-3 py-3"><input type="checkbox" data-fu-ref="${o.orderRef}" class="fu-select-cb accent-[#1F1D1A]" /></td>
                 <td class="px-4 py-3"><p class="font-semibold">${o.name}</p><p class="text-[#645E56] font-mono">${o.phone}</p>${o.email ? `<p class="text-[11px] text-[#645E56]">${o.email}</p>` : ""}</td>
                 <td class="px-4 py-3 max-w-[220px]"><p>${o.itemsSummary || "-"}</p><p class="text-[10px] text-[#8C7355]">${o.orderRef} • <strong>৳${Number(o.total || 0).toLocaleString()}</strong></p></td>
-                <td class="px-4 py-3 text-[#645E56]">Delivered: ${new Date(refDate).toLocaleDateString()}<br><span class="font-semibold text-[#1F1D1A]">${ageDays} days ago</span>${o.remindedAt ? `<br><span class="text-[10px] text-emerald-700 font-semibold">Reminded ✓</span>` : ""}</td>
+                <td class="px-4 py-3 text-[#645E56]">Delivered: ${new Date(refDate).toLocaleDateString()}<br><span class="font-semibold text-[#1F1D1A]">${ageDays} days ago</span><br><span class="text-[10px] font-semibold ${Number(o.followupCount || 0) > 0 ? "text-emerald-700" : "text-[#8C7355]"}">Follow-Ups Sent: ${Number(o.followupCount || 0)}</span></td>
                 <td class="px-4 py-3 space-y-1.5">
                   <div>${signalHtml}</div>
                   <div class="flex flex-wrap gap-1.5">
-                    ${waUrl ? `<a href="${waUrl}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp ↗</a>` : ""}
-                    ${mailUrl ? `<a href="${mailUrl}" class="px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Email ↗</a>` : ""}
-                    <button type="button" data-mark-rem="${o.orderRef}" class="mark-rem-btn px-2.5 py-1 rounded border border-[#DFD5C3] hover:bg-[#F2ECE1]">Mark Reminded</button>
+                    ${o.phone ? `<button type="button" data-direct-wa="${o.orderRef}" class="direct-fu-wa-btn px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Send WhatsApp</button>` : ""}
+                    ${o.email ? `<button type="button" data-direct-email="${o.orderRef}" class="direct-fu-email-btn px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Send Email</button>` : ""}
+                    <button type="button" data-mark-rem="${o.orderRef}" class="mark-rem-btn px-2.5 py-1 rounded border border-[#DFD5C3] hover:bg-[#F2ECE1]">+1 Count</button>
                   </div>
                 </td>
               </tr>`;
@@ -2280,6 +2310,52 @@
     });
     document.getElementById("selectAllFuCb")?.addEventListener("change", (e) => {
       document.querySelectorAll(".fu-select-cb").forEach(cb => { cb.checked = e.target.checked; });
+    });
+
+    async function sendDirectWaOrFallback(recipients) {
+      const hasWaApi = Boolean((document.getElementById("fuWaWebhook")?.value || "").trim() || ((document.getElementById("fuWaPhoneId")?.value || "").trim() && (document.getElementById("fuWaToken")?.value || "").trim()));
+      if (hasWaApi) {
+        const res = await fetch(`/api/followups/send-whatsapp?key=${encodeURIComponent(adminKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ recipients: recipients.map(r => ({ phone: r.phone, name: r.name, body: r.msg, orderRef: r.orderRef })) })
+        });
+        const j = await res.json();
+        if (res.ok && j.sent > 0) {
+          showToast(`Sent ${j.sent} WhatsApp message(s) directly!`);
+          loadDashboard();
+          return;
+        }
+      }
+      runBulkWaQueue(recipients);
+    }
+
+    document.getElementById("followupCustomDays")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); renderFollowupsTab(); }
+    });
+
+    document.addEventListener("click", async (e) => {
+      const waBtn = e.target.closest(".direct-fu-wa-btn");
+      if (waBtn) {
+        const ref = waBtn.getAttribute("data-direct-wa");
+        const o = (window.__adminAllOrders || []).find(x => x.orderRef === ref);
+        if (!o) return;
+        const tpl = document.getElementById("followupMsgTpl")?.value || "";
+        const msg = formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total });
+        await sendDirectWaOrFallback([{ name: firstNameOf(o.name), phone: o.phone, msg, orderRef: o.orderRef }]);
+        return;
+      }
+      const emBtn = e.target.closest(".direct-fu-email-btn");
+      if (emBtn) {
+        const ref = emBtn.getAttribute("data-direct-email");
+        const o = (window.__adminAllOrders || []).find(x => x.orderRef === ref);
+        if (!o || !o.email) return;
+        const tpl = document.getElementById("followupMsgTpl")?.value || "";
+        const body = formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total });
+        await sendPersonalizedEmails([{ email: o.email, subject: "Checking in on your Aureva Skincare Routine", body, orderRef: o.orderRef }]);
+        loadDashboard();
+        return;
+      }
     });
 
     function runBulkWaQueue(items) {
@@ -2302,7 +2378,10 @@
       const payload = {
         FOLLOWUP_WHATSAPP: (document.getElementById("fuSenderWa")?.value || "").trim(),
         FOLLOWUP_EMAIL: (document.getElementById("fuSenderEmail")?.value || "").trim(),
-        RESEND_API_KEY: (document.getElementById("fuResendKey")?.value || "").trim()
+        RESEND_API_KEY: (document.getElementById("fuResendKey")?.value || "").trim(),
+        WHATSAPP_PHONE_ID: (document.getElementById("fuWaPhoneId")?.value || "").trim(),
+        WHATSAPP_TOKEN: (document.getElementById("fuWaToken")?.value || "").trim(),
+        WHATSAPP_WEBHOOK_URL: (document.getElementById("fuWaWebhook")?.value || "").trim()
       };
       const r = await fetch(`/api/settings?key=${encodeURIComponent(adminKey)}`, {
         method: "POST",
@@ -2342,7 +2421,8 @@
       const sel = (window.__adminAllOrders || []).filter(o => refs.has(o.orderRef) && o.email).map(o => ({
         email: o.email,
         subject: "Checking in on your Aureva Skincare Routine",
-        body: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total })
+        body: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total }),
+        orderRef: o.orderRef
       }));
       if (!sel.length) { showToast("Select orders that have a customer Email address."); return; }
       sendPersonalizedEmails(sel);
@@ -2354,9 +2434,10 @@
       const sel = (window.__adminAllOrders || []).filter(o => refs.has(o.orderRef) && o.phone).map(o => ({
         name: firstNameOf(o.name),
         phone: o.phone,
-        msg: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total })
+        msg: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total }),
+        orderRef: o.orderRef
       }));
-      runBulkWaQueue(sel);
+      sendDirectWaOrFallback(sel);
     });
 
     document.getElementById("bulkFuRemindedBtn")?.addEventListener("click", async () => {
