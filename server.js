@@ -20,6 +20,7 @@ const SITE_CONFIG_FILE = path.join(DATA_DIR, "site-config.json");
 const COUPONS_FILE = path.join(DATA_DIR, "coupons.json");
 const CUSTOMERS_FILE = path.join(DATA_DIR, "customers.json");
 const VISITORS_FILE = path.join(DATA_DIR, "visitors.json");
+const ABANDONED_FILE = path.join(DATA_DIR, "abandoned-carts.json");
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -45,7 +46,8 @@ const REDIS_MAP = {
   [SITE_CONFIG_FILE]: "aureva:site_config",
   [COUPONS_FILE]: "aureva:coupons",
   [CUSTOMERS_FILE]: "aureva:customers",
-  [VISITORS_FILE]: "aureva:visitors"
+  [VISITORS_FILE]: "aureva:visitors",
+  [ABANDONED_FILE]: "aureva:abandoned"
 };
 
 function hasUpstash() {
@@ -454,7 +456,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v68",
+    build: "v70",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1150,13 +1152,95 @@ app.post("/api/orders/restore", (req, res) => {
   res.json({ status: "success", order: ord });
 });
 
-app.get("/api/customers/orders", (req, res) => {
+app.get("/api/customers/orders", async (req, res) => {
   const auth = req.headers.authorization || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : (req.query.token || "");
   const phone = verifyCustomerToken(token);
   if (!phone) return res.status(401).json({ error: "Unauthorized" });
-  const orders = readJson(ORDERS_FILE, []).filter(o => String(o.phone || "").trim() === phone);
-  res.json({ orders });
+  const allOrders = readJson(ORDERS_FILE, []);
+  const s = getSettings();
+  let changed = false;
+  const custOrders = allOrders.filter(o => String(o.phone || "").trim() === phone);
+  await Promise.allSettled(custOrders.map(async (o) => {
+    const ds = String(o.deliveryStatus || "").toUpperCase();
+    if (ds === "DELIVERED" || ds === "CANCELLED") return;
+    if (!o.courier || !o.courier.provider || !o.courier.trackingCode) return;
+    try {
+      const tr = await trackParcel(s, {
+        provider: o.courier.provider,
+        trackingCode: o.courier.trackingCode,
+        consignmentId: o.courier.consignmentId
+      });
+      if (tr && tr.status) {
+        o.courier.status = tr.status;
+        if (isDeliveredStatus(tr.status)) o.deliveryStatus = "DELIVERED";
+        else if (isCancelledOrReturnedStatus(tr.status)) o.deliveryStatus = "CANCELLED";
+        changed = true;
+      }
+    } catch {}
+  }));
+  if (changed) writeJson(ORDERS_FILE, allOrders);
+  res.json({ orders: custOrders });
+});
+
+// Abandoned Carts & Follow-up Reminders
+app.post("/api/abandoned-carts", (req, res) => {
+  try {
+    const { cartSessionId, name, phone, email, itemsSummary, items, subtotal } = req.body || {};
+    const sid = String(cartSessionId || "").trim();
+    const ph = String(phone || "").trim();
+    if (!sid && !ph) return res.json({ ok: false });
+    let list = readJson(ABANDONED_FILE, []);
+    if (!Array.isArray(items) || items.length === 0) {
+      list = list.filter(x => (sid ? x.cartSessionId !== sid : true) && (ph ? x.phone !== ph : true));
+      writeJson(ABANDONED_FILE, list);
+      return res.json({ ok: true, cleared: true });
+    }
+    const idx = list.findIndex(x => (sid && x.cartSessionId === sid) || (ph && x.phone === ph));
+    const rec = {
+      id: idx !== -1 ? list[idx].id : ("CART-" + Date.now().toString(36).toUpperCase()),
+      cartSessionId: sid,
+      name: String(name || (idx !== -1 ? list[idx].name : "") || "Guest Visitor").trim(),
+      phone: ph || (idx !== -1 ? list[idx].phone : ""),
+      email: String(email || (idx !== -1 ? list[idx].email : "")).trim(),
+      itemsSummary: String(itemsSummary || "").trim(),
+      items,
+      subtotal: Number(subtotal) || 0,
+      updatedAt: new Date().toISOString()
+    };
+    if (idx !== -1) list[idx] = rec;
+    else list.unshift(rec);
+    if (list.length > 200) list = list.slice(0, 200);
+    writeJson(ABANDONED_FILE, list);
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: false });
+  }
+});
+
+app.get("/api/abandoned-carts", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  res.json(readJson(ABANDONED_FILE, []));
+});
+
+app.delete("/api/abandoned-carts/:id", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const list = readJson(ABANDONED_FILE, []).filter(x => x.id !== req.params.id);
+  writeJson(ABANDONED_FILE, list);
+  res.json({ status: "success" });
+});
+
+app.post("/api/orders/:orderRef/reminded", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const orders = readJson(ORDERS_FILE, []);
+  const idx = orders.findIndex(o => o.orderRef === req.params.orderRef);
+  if (idx === -1) return res.status(404).json({ error: "Order not found" });
+  orders[idx].remindedAt = new Date().toISOString();
+  writeJson(ORDERS_FILE, orders);
+  res.json({ status: "success", remindedAt: orders[idx].remindedAt });
 });
 
 // Bulk Courier Booking
@@ -1363,6 +1447,12 @@ app.post("/api/orders/cod", async (req, res) => {
   };
   orders.unshift(record);
   writeJson(ORDERS_FILE, orders);
+  try {
+    const sid = String(req.body?.cartSessionId || "").trim();
+    const ph = String(phone || "").trim();
+    const ab = readJson(ABANDONED_FILE, []).filter(x => (sid ? x.cartSessionId !== sid : true) && (ph ? x.phone !== ph : true));
+    writeJson(ABANDONED_FILE, ab);
+  } catch {}
   sendFbCapiEvent("Purchase", { orderRef: record.orderRef, total: record.total, phone, email, items: enrichedItems });
 
   const s = getSettings();
