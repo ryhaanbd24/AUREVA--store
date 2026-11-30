@@ -456,7 +456,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v70",
+    build: "v73",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1192,9 +1192,7 @@ app.post("/api/abandoned-carts", (req, res) => {
     if (!sid && !ph) return res.json({ ok: false });
     let list = readJson(ABANDONED_FILE, []);
     if (!Array.isArray(items) || items.length === 0) {
-      list = list.filter(x => (sid ? x.cartSessionId !== sid : true) && (ph ? x.phone !== ph : true));
-      writeJson(ABANDONED_FILE, list);
-      return res.json({ ok: true, cleared: true });
+      return res.json({ ok: true, kept: true });
     }
     const idx = list.findIndex(x => (sid && x.cartSessionId === sid) || (ph && x.phone === ph));
     const rec = {
@@ -1230,6 +1228,46 @@ app.delete("/api/abandoned-carts/:id", (req, res) => {
   const list = readJson(ABANDONED_FILE, []).filter(x => x.id !== req.params.id);
   writeJson(ABANDONED_FILE, list);
   res.json({ status: "success" });
+});
+
+app.post("/api/followups/send-email", async (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const s = getSettings();
+  const resendKey = String(s.RESEND_API_KEY || "").trim();
+  const fromEmail = String(s.FOLLOWUP_EMAIL || "").trim();
+  if (!resendKey) return res.status(400).json({ fallbackMailto: true, error: "No Resend API Key configured." });
+  const recipients = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+  if (!recipients.length) return res.status(400).json({ error: "No recipients." });
+
+  let sent = 0, failed = 0, lastErr = "";
+  const sender = fromEmail ? `Aureva Skincare <${fromEmail}>` : "Aureva Skincare <onboarding@resend.dev>";
+  for (const r of recipients) {
+    if (!r.email) { failed++; continue; }
+    try {
+      const resp = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: sender,
+          reply_to: fromEmail || undefined,
+          to: [r.email],
+          subject: r.subject || "Aureva Skincare Update",
+          text: r.body || ""
+        })
+      });
+      if (resp.ok) sent++;
+      else {
+        failed++;
+        const j = await resp.json().catch(() => ({}));
+        lastErr = j?.message || `HTTP ${resp.status}`;
+      }
+    } catch (e) {
+      failed++;
+      lastErr = e.message;
+    }
+  }
+  res.json({ status: "success", sent, failed, lastErr });
 });
 
 app.post("/api/orders/:orderRef/reminded", (req, res) => {
@@ -1276,6 +1314,7 @@ app.post("/api/orders/:orderRef/delivery-status", (req, res) => {
   if (idx === -1) return res.status(404).json({ error: "Order not found" });
   const nextStatus = String(req.body?.deliveryStatus || "DELIVERED").toUpperCase();
   orders[idx].deliveryStatus = nextStatus;
+  if (nextStatus === "DELIVERED" && !orders[idx].deliveredAt) orders[idx].deliveredAt = new Date().toISOString();
   if (orders[idx].courier) orders[idx].courier.status = nextStatus === "DELIVERED" ? "delivered" : nextStatus.toLowerCase();
   writeJson(ORDERS_FILE, orders);
   res.json({ status: "success", order: orders[idx] });
