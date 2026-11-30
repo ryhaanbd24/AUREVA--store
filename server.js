@@ -454,7 +454,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v65",
+    build: "v66",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1108,6 +1108,46 @@ app.get("/api/customers", (req, res) => {
     createdAt: c.createdAt || ""
   }));
   res.json(customers);
+});
+
+app.put("/api/customers/profile", (req, res) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : (req.body?.token || "");
+  const phone = verifyCustomerToken(token);
+  if (!phone) return res.status(401).json({ error: "Unauthorized" });
+  const customers = readJson(CUSTOMERS_FILE, []);
+  const idx = customers.findIndex(u => String(u.phone || "").trim() === phone);
+  if (idx === -1) return res.status(404).json({ error: "Customer not found" });
+  const { name, email, address, newPassword } = req.body || {};
+  if (name !== undefined && String(name).trim()) customers[idx].name = String(name).trim();
+  if (email !== undefined) customers[idx].email = String(email).trim();
+  if (address !== undefined) customers[idx].address = String(address).trim();
+  if (newPassword && String(newPassword).length >= 4) customers[idx].passwordHash = hashPassword(newPassword);
+  writeJson(CUSTOMERS_FILE, customers);
+  const c = customers[idx];
+  res.json({ status: "success", customer: { name: c.name, phone: c.phone, email: c.email, address: c.address } });
+});
+
+app.post("/api/products/restore", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const prod = req.body?.product;
+  if (!prod || !prod.id) return res.status(400).json({ error: "Invalid product snapshot." });
+  const products = getProducts().filter(p => p.id !== prod.id);
+  products.push(prod);
+  writeJson(PRODUCTS_FILE, products);
+  res.json({ status: "success", product: prod });
+});
+
+app.post("/api/orders/restore", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const ord = req.body?.order;
+  if (!ord || !ord.orderRef) return res.status(400).json({ error: "Invalid order snapshot." });
+  const orders = readJson(ORDERS_FILE, []).filter(o => o.orderRef !== ord.orderRef);
+  orders.unshift(ord);
+  writeJson(ORDERS_FILE, orders);
+  res.json({ status: "success", order: ord });
 });
 
 app.get("/api/customers/orders", (req, res) => {
