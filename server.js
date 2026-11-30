@@ -454,7 +454,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v62",
+    build: "v63",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -603,7 +603,7 @@ app.post("/api/products", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
 
-  const { id: customSku, name, brand, category, size, price, offerPrice, costPrice, isCombo, comboTag, stock, displayOrder, desc, imageUrl, images, ingredients, howToUse, skinType } = req.body || {};
+  const { id: customSku, name, brand, category, size, price, offerPrice, costPrice, isCombo, comboTag, stock, displayOrder, routineSkin, routineConcern, routineStep, desc, imageUrl, images, ingredients, howToUse, skinType } = req.body || {};
   if (!name || !brand || !category || !price) {
     return res.status(400).json({ error: "Name, brand, category, and price are required." });
   }
@@ -650,6 +650,9 @@ app.post("/api/products", (req, res) => {
     comboTag: String(comboTag || "").trim(),
     stock: Number(stock ?? 5),
     displayOrder: Number(displayOrder) > 0 ? Math.floor(Number(displayOrder)) : null,
+    routineSkin: String(routineSkin || "").trim().toLowerCase(),
+    routineConcern: String(routineConcern || "").trim().toLowerCase(),
+    routineStep: Number(routineStep) > 0 ? Number(routineStep) : null,
     desc: String(desc || "").trim(),
     imageUrl: String(imageUrl || (Array.isArray(images) && images[0]) || "").trim(),
     images: Array.isArray(images) ? images.filter(Boolean) : (imageUrl ? [String(imageUrl).trim()] : []),
@@ -682,6 +685,9 @@ app.put("/api/products/:id", (req, res) => {
     offerPrice: parsedOffer && parsedOffer > 0 ? parsedOffer : null,
     costPrice: b.costPrice !== undefined ? (Number(b.costPrice) || 0) : (cur.costPrice || 0),
     displayOrder: b.displayOrder !== undefined ? (Number(b.displayOrder) > 0 ? Math.floor(Number(b.displayOrder)) : null) : (cur.displayOrder || null),
+    routineSkin: b.routineSkin !== undefined ? String(b.routineSkin || "").trim().toLowerCase() : (cur.routineSkin || ""),
+    routineConcern: b.routineConcern !== undefined ? String(b.routineConcern || "").trim().toLowerCase() : (cur.routineConcern || ""),
+    routineStep: b.routineStep !== undefined ? (Number(b.routineStep) > 0 ? Number(b.routineStep) : null) : (cur.routineStep || null),
     isCombo: b.isCombo !== undefined ? Boolean(b.isCombo === true || b.isCombo === "true" || b.isCombo === "on") : cur.isCombo,
     comboTag: b.comboTag !== undefined ? String(b.comboTag).trim() : cur.comboTag,
     stock: b.stock !== undefined ? Number(b.stock) : cur.stock,
@@ -939,6 +945,13 @@ function computeCouponDiscount(code, subtotal) {
   const norm = String(code).trim().toUpperCase();
   const c = coupons.find(item => String(item.code).toUpperCase() === norm && item.active !== false);
   if (!c) return { valid: false, discount: 0, message: "Invalid or inactive promo code." };
+  const todayStr = getDhakaDateStr();
+  if (c.startDate && todayStr < c.startDate) {
+    return { valid: false, discount: 0, message: `This promo code starts on ${c.startDate}.` };
+  }
+  if (c.endDate && todayStr > c.endDate) {
+    return { valid: false, discount: 0, message: `This promo code expired on ${c.endDate}.` };
+  }
   const sub = Number(subtotal) || 0;
   if (c.minOrder && sub < Number(c.minOrder)) {
     return { valid: false, discount: 0, message: `Minimum order ৳${Number(c.minOrder).toLocaleString()} required.` };
@@ -963,11 +976,20 @@ app.get("/api/coupons", (req, res) => {
 app.post("/api/coupons", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
-  const { code, type, value, minOrder } = req.body || {};
+  const { code, type, value, minOrder, startDate, endDate } = req.body || {};
   const cleanCode = String(code || "").trim().toUpperCase();
   if (!cleanCode || !value) return res.status(400).json({ error: "Code and value are required." });
   const coupons = readJson(COUPONS_FILE, []).filter(c => String(c.code).toUpperCase() !== cleanCode);
-  const record = { code: cleanCode, type: type === "percent" ? "percent" : "fixed", value: Number(value) || 0, minOrder: Number(minOrder) || 0, active: true, createdAt: new Date().toISOString() };
+  const record = {
+    code: cleanCode,
+    type: type === "percent" ? "percent" : "fixed",
+    value: Number(value) || 0,
+    minOrder: Number(minOrder) || 0,
+    startDate: String(startDate || getDhakaDateStr()).trim(),
+    endDate: String(endDate || "").trim(),
+    active: true,
+    createdAt: new Date().toISOString()
+  };
   coupons.unshift(record);
   writeJson(COUPONS_FILE, coupons);
   res.json({ status: "success", coupon: record });
