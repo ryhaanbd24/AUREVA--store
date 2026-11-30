@@ -454,7 +454,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v64",
+    build: "v65",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -727,6 +727,51 @@ function skuNumOf(id) {
   const m = String(id || "").match(/(\d+)$/);
   return m ? parseInt(m[1], 10) : 999999;
 }
+
+app.delete("/api/orders/:orderRef", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const orders = readJson(ORDERS_FILE, []).filter(o => o.orderRef !== req.params.orderRef);
+  writeJson(ORDERS_FILE, orders);
+  res.json({ status: "success" });
+});
+
+app.post("/api/orders/bulk-delete", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const refs = new Set(Array.isArray(req.body?.orderRefs) ? req.body.orderRefs : []);
+  const orders = readJson(ORDERS_FILE, []).filter(o => !refs.has(o.orderRef));
+  writeJson(ORDERS_FILE, orders);
+  res.json({ status: "success", deleted: refs.size });
+});
+
+app.delete("/api/consultations/:idx", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const list = readJson(CONSULTATIONS_FILE, []);
+  const i = Number(req.params.idx);
+  if (!Number.isNaN(i) && i >= 0 && i < list.length) {
+    list.splice(i, 1);
+    writeJson(CONSULTATIONS_FILE, list);
+  }
+  res.json({ status: "success" });
+});
+
+app.delete("/api/customers/:phone", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const target = decodeURIComponent(req.params.phone || "").trim();
+  const list = readJson(CUSTOMERS_FILE, []).filter(c => String(c.phone || "").trim() !== target);
+  writeJson(CUSTOMERS_FILE, list);
+  res.json({ status: "success" });
+});
+
+app.delete("/api/visitors", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  writeJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {} });
+  res.json({ status: "success" });
+});
 
 app.delete("/api/products/:id", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
