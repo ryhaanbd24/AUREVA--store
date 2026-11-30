@@ -3128,14 +3128,7 @@
           const nm = (document.getElementById("orderName")?.value || custProfile?.name || "").trim();
           const ph = (document.getElementById("orderPhone")?.value || custProfile?.phone || "").trim();
           const em = (document.getElementById("orderEmail")?.value || custProfile?.email || "").trim();
-          if (entries.length === 0) {
-            fetch("/api/abandoned-carts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ cartSessionId: AUREVA_CART_SID, phone: ph, items: [] })
-            }).catch(() => {});
-            return;
-          }
+          if (entries.length === 0) return;
           if (!ph && !custProfile?.phone) return;
           const items = entries.map(([id, qty]) => {
             const p = PRODUCTS.find(x => x.id === id);
