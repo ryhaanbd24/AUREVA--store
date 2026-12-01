@@ -289,7 +289,8 @@ app.get(["/", "/index.html"], (req, res) => {
   ].filter(Boolean).join("\n  ");
 
   renderedTpl = renderedTpl.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escAttr(seoTitle)}</title>`);
-  const bootScript = `${seoMetaHtml}\n${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};</script>`;
+  const waNum = String(getSettings().FOLLOWUP_WHATSAPP || cfg.whatsappNumber || "").trim();
+  const bootScript = `${seoMetaHtml}\n${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};window.__AUREVA_WHATSAPP__=${safeJsonForHtml(waNum)};</script>`;
   const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
   res.type("html").send(out);
 });
@@ -456,7 +457,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v78",
+    build: "v79",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -466,7 +467,9 @@ app.get("/api/health", (req, res) => {
 
 // Public Frontend Design Config
 app.get("/api/site-config", (req, res) => {
-  res.json(readJson(SITE_CONFIG_FILE, {}));
+  const cfg = readJson(SITE_CONFIG_FILE, {});
+  const wa = String(getSettings().FOLLOWUP_WHATSAPP || cfg.whatsappNumber || "").trim();
+  res.json({ ...cfg, whatsappNumber: wa });
 });
 
 app.post("/api/site-config", (req, res) => {
