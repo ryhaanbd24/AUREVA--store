@@ -145,25 +145,25 @@
             </div>
           </div>
 
-          <div class="lg:col-span-6">
-            <div id="heroCarousel" class="relative w-full h-[185px] sm:h-[225px] lg:h-[250px] rounded-3xl overflow-hidden shadow-xl border border-[#DFD2C3] bg-[#EFE2D5] group">
+          <div class="lg:col-span-6 space-y-2.5">
+            <div id="heroCarousel" class="relative w-full h-[195px] sm:h-[235px] lg:h-[260px] rounded-3xl overflow-hidden shadow-xl border border-[#DFD2C3] bg-[#EFE2D5] group">
               <div id="heroSlidesContainer" class="relative w-full h-full cursor-pointer" title="Click to view details">
                 <img src="/assets/hero.jpg" alt="Aureva Korean Skincare Collection" class="hero-slide-img absolute inset-0 w-full h-full object-cover opacity-100 transition-opacity duration-700" />
               </div>
-              <div class="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-[#171311]/60 via-[#171311]/10 to-transparent"></div>
-              <div class="absolute bottom-3.5 left-4 right-4 z-30 flex items-end justify-between gap-3">
-                <div class="space-y-0.5">
-                  <button id="heroSlideTag" type="button" class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[11px] font-bold tracking-wide text-[#171311] shadow-sm hover:bg-[#171311] hover:text-white transition-colors cursor-pointer">COSRX Snail 96 Essence →</button>
-                  <p id="heroSlideCaption" class="text-[11px] sm:text-xs font-medium text-white drop-shadow">COSRX • SKIN1004 • Beauty of Joseon • ANUA</p>
-                </div>
-                <div id="heroDots" class="flex items-center gap-1.5 pb-0.5"></div>
-              </div>
+              <div id="heroDots" class="absolute bottom-2.5 right-3 z-30 flex items-center gap-1.5 bg-black/25 backdrop-blur-sm px-2 py-1 rounded-full"></div>
               <button id="heroPrevBtn" type="button" aria-label="Previous Hero Slide" class="z-30 absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-md text-[#171311] flex items-center justify-center shadow-md opacity-80 group-hover:opacity-100 hover:bg-white transition-all">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i>
               </button>
               <button id="heroNextBtn" type="button" aria-label="Next Hero Slide" class="z-30 absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-md text-[#171311] flex items-center justify-center shadow-md opacity-80 group-hover:opacity-100 hover:bg-white transition-all">
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
+            </div>
+            <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-white/90 border border-[#DFD2C3] shadow-sm">
+              <div class="min-w-0 space-y-0.5">
+                <button id="heroSlideTag" type="button" class="text-left inline-flex items-center gap-1 text-xs sm:text-sm font-bold tracking-wide text-[#171311] hover:text-[#B8533E] transition-colors cursor-pointer truncate max-w-full">COSRX Snail 96 Essence →</button>
+                <p id="heroSlideCaption" class="text-[11px] sm:text-xs text-[#463E38] truncate">COSRX • SKIN1004 • Beauty of Joseon • ANUA</p>
+              </div>
+              <button type="button" onclick="document.getElementById('heroSlideTag')?.click()" class="shrink-0 px-3 py-1.5 rounded-full bg-[#171311] text-white text-[11px] font-semibold hover:bg-[#B8533E] transition-colors">View →</button>
             </div>
           </div>
         </div>
