@@ -844,9 +844,67 @@
           </div>
         </div>
 
+        <!-- Conversion Funnel -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-sm text-[#1F1D1A]">Conversion Funnel (ভিজিটর থেকে অর্ডার রূপান্তর)</h3>
+            <span id="visConvRateBadge" class="text-xs px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">Conv. Rate: 0%</span>
+          </div>
+          <div id="visFunnelGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs"></div>
+        </div>
+
+        <!-- Ad Campaign (UTM) Sales & Attribution -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-[#E6DEC8] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-semibold text-sm text-[#1F1D1A]">Ad Campaign &amp; Social Sales Tracking (UTM)</h3>
+              <p class="text-[11px] text-[#645E56]">Facebook, Instagram, TikTok বা Google অ্যাড ক্যাম্পেইন থেকে কত ভিজিটর ও কত টাকার সেল এলো তা এখানে দেখুন।</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#FAF7F2] border-b border-[#E6DEC8] text-[#645E56]">
+                <tr>
+                  <th class="px-4 py-2.5">Platform / Source</th>
+                  <th class="px-4 py-2.5">Campaign Name</th>
+                  <th class="px-4 py-2.5">Visitors</th>
+                  <th class="px-4 py-2.5">Orders</th>
+                  <th class="px-4 py-2.5">Total Sales</th>
+                  <th class="px-4 py-2.5">Delivered Sales</th>
+                  <th class="px-4 py-2.5">Conv %</th>
+                </tr>
+              </thead>
+              <tbody id="visCampaignsBody" class="divide-y divide-[#EFE8D8]"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- UTM Ad Link Builder -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-3">
+          <div>
+            <h3 class="font-semibold text-sm text-[#1F1D1A]">Ad Campaign Link Builder (অ্যাডের জন্য ট্র্যাকিং লিংক বানান)</h3>
+            <p class="text-[11px] text-[#645E56]">Facebook/Instagram অ্যাড বুস্ট করার সময় এই লিংকটি ব্যবহার করলে প্রতিটি ভিজিট ও অর্ডার অটোমেটিক উপরের টেবিলে হিসাব হবে।</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+            <select id="utmGenSource" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white">
+              <option value="facebook">Facebook Ad</option>
+              <option value="instagram">Instagram Ad</option>
+              <option value="tiktok">TikTok Ad</option>
+              <option value="google">Google Ad</option>
+              <option value="youtube">YouTube</option>
+            </select>
+            <input id="utmGenCampaign" type="text" placeholder="Campaign Name (e.g. winter_glow)" class="px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            <select id="utmGenProduct" class="px-3 py-2 rounded-xl border border-[#DFD5C3] bg-white">
+              <option value="">Homepage (aurevaskincarebd.com)</option>
+            </select>
+            <button id="utmGenCopyBtn" type="button" class="px-4 py-2 rounded-xl bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">Generate &amp; Copy Link</button>
+          </div>
+          <input id="utmGenResult" type="text" readonly placeholder="Generated ad tracking URL will appear here..." class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] font-mono text-[11px]" />
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-3">
-            <h3 class="font-semibold text-sm text-[#1F1D1A]">Traffic Sources</h3>
+            <h3 class="font-semibold text-sm text-[#1F1D1A]">Traffic Sources (Facebook, Instagram, Google...)</h3>
             <div id="visSourcesList" class="space-y-2 text-xs"></div>
           </div>
           <div class="lg:col-span-2 bg-white rounded-2xl border border-[#E6DEC8] overflow-hidden">
@@ -1403,7 +1461,7 @@
           : orders.map(o => `
             <tr class="hover:bg-[#FAF7F2]" data-has-coupon="${o.couponCode ? '1' : '0'}">
               <td class="px-3 py-3"><input type="checkbox" data-ord-cb="${o.orderRef}" class="order-select-cb accent-[#1F1D1A]" /></td>
-              <td class="px-4 py-3 font-semibold">${o.orderRef}${o.couponCode ? `<br><span class="text-[10px] text-emerald-700 font-medium">${o.couponCode} (-৳${Number(o.discount || 0)})</span>` : ""}</td>
+              <td class="px-4 py-3 font-semibold">${o.orderRef}${o.couponCode ? `<br><span class="text-[10px] text-emerald-700 font-medium">${o.couponCode} (-৳${Number(o.discount || 0)})</span>` : ""}${(o.utmSource || o.utmCampaign || (o.sourceLabel && o.sourceLabel !== "Direct")) ? `<br><span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-semibold">Ad: ${o.utmSource || o.sourceLabel}${o.utmCampaign ? " / " + o.utmCampaign : ""}</span>` : ""}</td>
               <td class="px-4 py-3"><p class="font-medium">${o.name}</p><p class="text-[#645E56]">${o.phone}</p><p class="text-[#645E56] truncate max-w-[180px]">${o.address}</p></td>
               <td class="px-4 py-3 max-w-[200px]">${o.itemsSummary || "-"}</td>
               <td class="px-4 py-3 font-bold">৳${Number(o.total || 0).toLocaleString()}</td>
@@ -1782,6 +1840,50 @@
             <div class="w-full h-1.5 rounded-full bg-[#EFE8D8] overflow-hidden"><div class="h-full bg-[#2F5241]" style="width:${Math.round((cnt / maxVal) * 100)}%"></div></div>
           </div>
         `).join("") || '<p class="text-[#645E56]">No traffic data yet.</p>';
+      }
+
+      const fnl = v.funnel || {};
+      const visCount = Math.max(1, Number(fnl.visitors || v.overall?.unique || v.overall?.views || 0));
+      const convPct = ((Number(fnl.purchases || 0) / visCount) * 100).toFixed(1);
+      const convBadge = document.getElementById("visConvRateBadge");
+      if (convBadge) convBadge.textContent = `Conversion Rate: ${convPct}%`;
+      const fnlGrid = document.getElementById("visFunnelGrid");
+      if (fnlGrid) {
+        const steps = [
+          { lbl: "1. Site Visitors", val: fnl.visitors || 0, cls: "bg-[#FAF7F2] text-[#1F1D1A]" },
+          { lbl: "2. Product Views", val: fnl.viewProduct || 0, cls: "bg-amber-50 text-amber-900" },
+          { lbl: "3. Added to Bag", val: fnl.addToCart || 0, cls: "bg-sky-50 text-sky-900" },
+          { lbl: "4. Checkout Opened", val: fnl.beginCheckout || 0, cls: "bg-indigo-50 text-indigo-900" },
+          { lbl: "5. Purchased", val: fnl.purchases || 0, cls: "bg-emerald-50 text-emerald-800" }
+        ];
+        fnlGrid.innerHTML = steps.map(s => `<div class="p-3 rounded-xl border border-[#E6DEC8] ${s.cls}"><p class="text-[10px] font-semibold uppercase">${s.lbl}</p><p class="text-lg font-bold mt-1">${Number(s.val).toLocaleString()}</p></div>`).join("");
+      }
+
+      const cBody = document.getElementById("visCampaignsBody");
+      if (cBody) {
+        const cList = v.campaignsList || [];
+        cBody.innerHTML = cList.length
+          ? cList.map(c => {
+              const cv = c.visitors > 0 ? ((c.orders / c.visitors) * 100).toFixed(1) + "%" : "-";
+              return `<tr class="hover:bg-[#FAF7F2]">
+                <td class="px-4 py-2.5 font-semibold">${c.source}</td>
+                <td class="px-4 py-2.5 font-mono text-[11px]">${c.campaign}</td>
+                <td class="px-4 py-2.5">${Number(c.visitors).toLocaleString()}</td>
+                <td class="px-4 py-2.5 font-semibold">${c.orders}</td>
+                <td class="px-4 py-2.5 font-bold">৳${Number(c.totalSales || 0).toLocaleString()}</td>
+                <td class="px-4 py-2.5 font-bold text-emerald-700">৳${Number(c.deliveredSales || 0).toLocaleString()}</td>
+                <td class="px-4 py-2.5">${cv}</td>
+              </tr>`;
+            }).join("")
+          : '<tr><td colspan="7" class="px-4 py-4 text-center text-[#645E56]">No ad campaign data yet. Use the UTM Link Builder below for your ads!</td></tr>';
+      }
+
+      const utmProdSel = document.getElementById("utmGenProduct");
+      if (utmProdSel && window.__adminProducts) {
+        const cur = utmProdSel.value;
+        utmProdSel.innerHTML = '<option value="">Homepage (aurevaskincarebd.com)</option>' +
+          window.__adminProducts.map(p => `<option value="${p.id}">${p.name} (${p.id})</option>`).join("");
+        if (cur) utmProdSel.value = cur;
       }
 
       const dBody = document.getElementById("visDailyBody");
@@ -2451,6 +2553,22 @@
     ["followupDaysPreset", "followupCustomDays", "followupMsgTpl", "abandonedMsgTpl"].forEach(id => {
       document.getElementById(id)?.addEventListener("input", renderFollowupsTab);
       document.getElementById(id)?.addEventListener("change", renderFollowupsTab);
+    });
+
+    document.getElementById("utmGenCopyBtn")?.addEventListener("click", async () => {
+      const src = document.getElementById("utmGenSource")?.value || "facebook";
+      const camp = (document.getElementById("utmGenCampaign")?.value || "promo_campaign").trim().replace(/\s+/g, "_");
+      const pid = document.getElementById("utmGenProduct")?.value || "";
+      const base = window.location.origin || "https://aurevaskincarebd.com";
+      const url = new URL(base + "/");
+      if (pid) url.searchParams.set("product", pid);
+      url.searchParams.set("utm_source", src);
+      url.searchParams.set("utm_medium", "paid_social");
+      url.searchParams.set("utm_campaign", camp);
+      const outEl = document.getElementById("utmGenResult");
+      if (outEl) outEl.value = url.toString();
+      try { await navigator.clipboard.writeText(url.toString()); showToast("Ad tracking URL copied!"); }
+      catch { showToast("Ad tracking URL generated!"); }
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {

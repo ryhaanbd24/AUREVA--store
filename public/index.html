@@ -1738,6 +1738,7 @@
     }
 
     function openQuickView(id) {
+      trackFunnelEvent("view_product");
       openProductPage(id);
     }
 
@@ -2340,6 +2341,7 @@
       }
 
       document.getElementById("openCartBtn").addEventListener("click", () => {
+      if (Object.keys(state.cart || {}).length > 0) trackFunnelEvent("begin_checkout");
         document.getElementById("cartDrawer").classList.remove("hidden");
       });
       document.getElementById("closeCartBtn").addEventListener("click", () => {
@@ -2429,7 +2431,7 @@
             const res = await fetch("/api/pay/sslcommerz", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total })
+              body: JSON.stringify({ orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total, cartSessionId: AUREVA_CART_SID, utmSource: AUREVA_ATTR.utmSource, utmMedium: AUREVA_ATTR.utmMedium, utmCampaign: AUREVA_ATTR.utmCampaign, utmContent: AUREVA_ATTR.utmContent, sourceLabel: AUREVA_ATTR.sourceLabel })
             });
             const data = await res.json();
             if (!res.ok || !data.gatewayUrl) {
@@ -2443,7 +2445,7 @@
               const res = await fetch("/api/orders/cod", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total })
+                body: JSON.stringify({ orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total, cartSessionId: AUREVA_CART_SID, utmSource: AUREVA_ATTR.utmSource, utmMedium: AUREVA_ATTR.utmMedium, utmCampaign: AUREVA_ATTR.utmCampaign, utmContent: AUREVA_ATTR.utmContent, sourceLabel: AUREVA_ATTR.sourceLabel })
               });
               if (!res.ok) throw new Error("Server error saving COD order.");
               const data = await res.json();
@@ -3148,9 +3150,50 @@
       document.getElementById(eid)?.addEventListener("blur", syncAbandonedCart);
     });
     const origAddToCart = addToCart;
-    addToCart = function(id) { origAddToCart(id); syncAbandonedCart(); };
+    addToCart = function(id) { origAddToCart(id); syncAbandonedCart(); trackFunnelEvent("add_to_cart"); };
     const origUpdateQty = updateCartQty;
     updateCartQty = function(id, delta) { origUpdateQty(id, delta); syncAbandonedCart(); };
+
+    function getAurevaAttribution() {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const utmSource = sp.get("utm_source") || "";
+        const utmMedium = sp.get("utm_medium") || "";
+        const utmCampaign = sp.get("utm_campaign") || "";
+        const utmContent = sp.get("utm_content") || "";
+        const clickIdType = sp.get("fbclid") ? "fbclid" : (sp.get("gclid") ? "gclid" : (sp.get("ttclid") ? "ttclid" : ""));
+        const ref = document.referrer || "";
+        if (utmSource || utmCampaign || clickIdType || (ref && !ref.toLowerCase().includes("aureva"))) {
+          let srcLabel = "Direct";
+          const u = utmSource.toLowerCase();
+          const rl = ref.toLowerCase();
+          if (u.includes("facebook") || u === "fb" || clickIdType === "fbclid" || rl.includes("facebook") || rl.includes("fb.com")) srcLabel = "Facebook";
+          else if (u.includes("instagram") || u === "ig" || rl.includes("instagram")) srcLabel = "Instagram";
+          else if (u.includes("google") || clickIdType === "gclid" || rl.includes("google.")) srcLabel = "Google";
+          else if (u.includes("tiktok") || clickIdType === "ttclid" || rl.includes("tiktok")) srcLabel = "TikTok";
+          else if (u.includes("youtube") || rl.includes("youtube") || rl.includes("youtu.be")) srcLabel = "YouTube";
+          else if (u) srcLabel = utmSource;
+          else if (ref) srcLabel = "Other";
+          const attr = { utmSource, utmMedium, utmCampaign, utmContent, clickIdType, sourceLabel: srcLabel, savedAt: Date.now() };
+          localStorage.setItem("aureva_utm_attr", JSON.stringify(attr));
+          return attr;
+        }
+        const saved = JSON.parse(localStorage.getItem("aureva_utm_attr") || "null");
+        if (saved && (Date.now() - (saved.savedAt || 0)) < 7 * 86400000) return saved;
+      } catch {}
+      return { utmSource: "", utmMedium: "", utmCampaign: "", utmContent: "", clickIdType: "", sourceLabel: "Direct" };
+    }
+    const AUREVA_ATTR = getAurevaAttribution();
+    function trackFunnelEvent(evName) {
+      try {
+        if (localStorage.getItem("aureva_admin_key") || localStorage.getItem("aureva_ignore_visits") === "1") return;
+        fetch("/api/track-funnel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ event: evName })
+        }).catch(() => {});
+      } catch {}
+    }
 
     (function trackStoreVisit() {
       try {
@@ -3163,7 +3206,16 @@
         fetch("/api/track-visit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: location.pathname, referrer: document.referrer || "", isNewSession: isNew, device: dev })
+          body: JSON.stringify({
+            path: location.pathname,
+            referrer: document.referrer || "",
+            isNewSession: isNew,
+            device: dev,
+            utmSource: AUREVA_ATTR.utmSource,
+            utmMedium: AUREVA_ATTR.utmMedium,
+            utmCampaign: AUREVA_ATTR.utmCampaign,
+            clickIdType: AUREVA_ATTR.clickIdType
+          })
         }).catch(() => {});
       } catch {}
     })();
