@@ -1042,6 +1042,10 @@
               <label class="block text-[#645E56] mb-1">OR Custom WhatsApp Webhook URL</label>
               <input id="fuWaWebhook" type="url" placeholder="https://... (Optional)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
             </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[#645E56] mb-1">My Facebook Page / Messenger Link (m.me/username)</label>
+              <input id="fuSenderMessenger" type="text" placeholder="aurevaskincarebd বা https://m.me/aurevaskincarebd (Bulk Messenger-এর জন্য)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3]" />
+            </div>
           </div>
         </div>
         <!-- Abandoned Carts -->
@@ -1061,6 +1065,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <button id="bulkAbEmailBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-sky-600 text-white font-semibold hover:bg-sky-700">Bulk Email Selected ↗</button>
               <button id="bulkAbWaBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Bulk WhatsApp Selected ↗</button>
+              <button id="bulkAbMsgBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#0084FF] text-white font-semibold hover:bg-[#0073E6]">Bulk Messenger Selected ↗</button>
               <span id="bulkAbHint" class="text-[11px] text-[#645E56]">একাধিক কাস্টমার সিলেক্ট করে একসাথে মেসেজ পাঠান</span>
             </div>
           </div>
@@ -1107,6 +1112,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <button id="bulkFuEmailBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-sky-600 text-white font-semibold hover:bg-sky-700">Bulk Email Selected ↗</button>
               <button id="bulkFuWaBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Bulk WhatsApp Selected ↗</button>
+              <button id="bulkFuMsgBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#0084FF] text-white font-semibold hover:bg-[#0073E6]">Bulk Messenger Selected ↗</button>
               <button id="bulkFuRemindedBtn" type="button" class="px-3.5 py-1.5 rounded-full border border-[#DFD5C3] bg-white font-semibold hover:bg-[#EFE8D8]">Mark Selected Reminded ✓</button>
             </div>
           </div>
@@ -1441,6 +1447,7 @@
         if (document.getElementById("fuWaPhoneId")) document.getElementById("fuWaPhoneId").value = settings?.WHATSAPP_PHONE_ID || "";
         if (document.getElementById("fuWaToken")) document.getElementById("fuWaToken").value = settings?.WHATSAPP_TOKEN || "";
         if (document.getElementById("fuWaWebhook")) document.getElementById("fuWaWebhook").value = settings?.WHATSAPP_WEBHOOK_URL || "";
+        if (document.getElementById("fuSenderMessenger")) document.getElementById("fuSenderMessenger").value = settings?.FOLLOWUP_MESSENGER || "";
 
         const activeCouriers = Object.entries(health.couriersConfigured || {})
           .filter(([, ok]) => ok)
@@ -2339,6 +2346,7 @@
                 <td class="px-4 py-3"><div class="flex flex-wrap gap-1.5">
                   ${waUrl ? `<a href="${waUrl}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp ↗</a>` : ""}
                   ${mailUrl ? `<a href="${mailUrl}" class="px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Email ↗</a>` : ""}
+                  <button type="button" data-ab-msgr="${c.id}" class="direct-ab-msgr-btn px-2.5 py-1 rounded bg-[#0084FF] text-white font-semibold hover:bg-[#0073E6]">Messenger ↗</button>
                   <button type="button" data-del-ab="${c.id}" class="del-ab-btn px-2.5 py-1 rounded bg-rose-600 text-white hover:bg-rose-700">Delete</button>
                 </div></td>
               </tr>`;
@@ -2394,6 +2402,7 @@
                   <div class="flex flex-wrap gap-1.5">
                     ${o.phone ? `<button type="button" data-direct-wa="${o.orderRef}" class="direct-fu-wa-btn px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold hover:bg-emerald-700">Send WhatsApp</button>` : ""}
                     ${o.email ? `<button type="button" data-direct-email="${o.orderRef}" class="direct-fu-email-btn px-2.5 py-1 rounded bg-sky-600 text-white font-semibold hover:bg-sky-700">Send Email</button>` : ""}
+                    <button type="button" data-direct-msgr="${o.orderRef}" class="direct-fu-msgr-btn px-2.5 py-1 rounded bg-[#0084FF] text-white font-semibold hover:bg-[#0073E6]">Messenger ↗</button>
                     <button type="button" data-mark-rem="${o.orderRef}" class="mark-rem-btn px-2.5 py-1 rounded border border-[#DFD5C3] hover:bg-[#F2ECE1]">+1 Count</button>
                   </div>
                 </td>
@@ -2460,6 +2469,83 @@
       }
     });
 
+    function buildMessengerHref(msg) {
+      const raw = (document.getElementById("fuSenderMessenger")?.value || "").trim();
+      let base = "https://business.facebook.com/latest/inbox/messenger";
+      if (raw) {
+        if (/^https?:\/\//i.test(raw)) base = raw;
+        else base = `https://m.me/${raw.replace(/^@/, "").replace(/^m\.me\//i, "")}`;
+      }
+      if (base.includes("m.me/")) {
+        const sep = base.includes("?") ? "&" : "?";
+        return `${base}${sep}text=${encodeURIComponent(msg || "")}`;
+      }
+      return base;
+    }
+
+    async function runBulkMessengerQueue(items) {
+      if (!items.length) { showToast("Select at least 1 customer first."); return; }
+      let idx = 0;
+      const openNext = async () => {
+        if (idx >= items.length) { showToast(`Completed ${items.length} Messenger message(s)!`); return; }
+        const cur = items[idx++];
+        try { await navigator.clipboard.writeText(cur.msg); } catch {}
+        window.open(buildMessengerHref(cur.msg), "_blank");
+        showToast(`Message copied for ${cur.name}! Paste in Messenger.`);
+        if (cur.orderRef) {
+          fetch(`/api/orders/${encodeURIComponent(cur.orderRef)}/reminded?key=${encodeURIComponent(adminKey)}`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel: "Messenger" })
+          }).catch(() => {});
+        }
+        if (idx < items.length) {
+          setTimeout(() => {
+            if (confirm(`Message copied & Messenger opened for ${cur.name} (${idx}/${items.length}). Next: ${items[idx].name}?`)) openNext();
+          }, 450);
+        }
+      };
+      await openNext();
+    }
+
+    document.getElementById("bulkAbMsgBtn")?.addEventListener("click", () => {
+      const ids = new Set(Array.from(document.querySelectorAll(".ab-select-cb:checked")).map(c => c.dataset.abId));
+      const tpl = document.getElementById("abandonedMsgTpl")?.value || "";
+      const sel = (window.__adminAbandoned || []).filter(c => ids.has(c.id)).map(c => ({
+        name: firstNameOf(c.name),
+        msg: formatMsgVars(tpl, { name: c.name, products: c.itemsSummary, price: c.subtotal })
+      }));
+      runBulkMessengerQueue(sel);
+    });
+
+    document.getElementById("bulkFuMsgBtn")?.addEventListener("click", () => {
+      const refs = new Set(Array.from(document.querySelectorAll(".fu-select-cb:checked")).map(c => c.dataset.fuRef));
+      const tpl = document.getElementById("followupMsgTpl")?.value || "";
+      const sel = (window.__adminAllOrders || []).filter(o => refs.has(o.orderRef)).map(o => ({
+        name: firstNameOf(o.name),
+        orderRef: o.orderRef,
+        msg: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total })
+      }));
+      runBulkMessengerQueue(sel);
+    });
+
+    document.addEventListener("click", (e) => {
+      const abMsgr = e.target.closest(".direct-ab-msgr-btn");
+      if (abMsgr) {
+        const c = (window.__adminAbandoned || []).find(x => x.id === abMsgr.dataset.abMsgr);
+        if (!c) return;
+        const tpl = document.getElementById("abandonedMsgTpl")?.value || "";
+        runBulkMessengerQueue([{ name: firstNameOf(c.name), msg: formatMsgVars(tpl, { name: c.name, products: c.itemsSummary, price: c.subtotal }) }]);
+        return;
+      }
+      const fuMsgr = e.target.closest(".direct-fu-msgr-btn");
+      if (fuMsgr) {
+        const o = (window.__adminAllOrders || []).find(x => x.orderRef === fuMsgr.dataset.directMsgr);
+        if (!o) return;
+        const tpl = document.getElementById("followupMsgTpl")?.value || "";
+        runBulkMessengerQueue([{ name: firstNameOf(o.name), orderRef: o.orderRef, msg: formatMsgVars(tpl, { name: o.name, products: o.itemsSummary, price: o.total }) }]);
+        return;
+      }
+    });
+
     function runBulkWaQueue(items) {
       if (!items.length) { showToast("No valid phone numbers selected."); return; }
       let idx = 0;
@@ -2483,7 +2569,8 @@
         RESEND_API_KEY: (document.getElementById("fuResendKey")?.value || "").trim(),
         WHATSAPP_PHONE_ID: (document.getElementById("fuWaPhoneId")?.value || "").trim(),
         WHATSAPP_TOKEN: (document.getElementById("fuWaToken")?.value || "").trim(),
-        WHATSAPP_WEBHOOK_URL: (document.getElementById("fuWaWebhook")?.value || "").trim()
+        WHATSAPP_WEBHOOK_URL: (document.getElementById("fuWaWebhook")?.value || "").trim(),
+        FOLLOWUP_MESSENGER: (document.getElementById("fuSenderMessenger")?.value || "").trim()
       };
       const r = await fetch(`/api/settings?key=${encodeURIComponent(adminKey)}`, {
         method: "POST",
