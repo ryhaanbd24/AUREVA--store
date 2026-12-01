@@ -456,7 +456,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v76",
+    build: "v77",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -841,23 +841,40 @@ function getDhakaDateStr(d = new Date()) {
   return dhaka.toISOString().slice(0, 10);
 }
 
-function classifyReferrer(ref) {
+function classifyReferrer(ref, utmSource, clickIdType) {
+  const u = String(utmSource || "").trim().toLowerCase();
+  if (u) {
+    if (u.includes("facebook") || u === "fb") return "Facebook";
+    if (u.includes("instagram") || u === "ig") return "Instagram";
+    if (u.includes("google") || u === "gads") return "Google";
+    if (u.includes("tiktok") || u === "tt") return "TikTok";
+    if (u.includes("youtube") || u === "yt") return "YouTube";
+    return u.charAt(0).toUpperCase() + u.slice(1);
+  }
+  if (clickIdType === "fbclid") return "Facebook";
+  if (clickIdType === "gclid") return "Google";
+  if (clickIdType === "ttclid") return "TikTok";
   const r = String(ref || "").toLowerCase();
   if (!r || r.includes("aureva")) return "Direct";
-  if (r.includes("facebook") || r.includes("fb.com") || r.includes("l.facebook")) return "Facebook";
   if (r.includes("instagram") || r.includes("l.instagram")) return "Instagram";
+  if (r.includes("facebook") || r.includes("fb.com") || r.includes("l.facebook")) return "Facebook";
   if (r.includes("google.")) return "Google";
+  if (r.includes("tiktok")) return "TikTok";
+  if (r.includes("youtube") || r.includes("youtu.be")) return "YouTube";
   return "Other";
 }
 
 app.post("/api/track-visit", (req, res) => {
   try {
-    const { referrer, isNewSession, device } = req.body || {};
-    const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {} });
+    const { referrer, isNewSession, device, utmSource, utmMedium, utmCampaign, clickIdType } = req.body || {};
+    const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {}, campaigns: {}, funnel: {} });
     if (!vData.daily || typeof vData.daily !== "object") vData.daily = {};
+    if (!vData.campaigns || typeof vData.campaigns !== "object") vData.campaigns = {};
+    if (!vData.funnel || typeof vData.funnel !== "object") vData.funnel = { viewProduct: 0, addToCart: 0, beginCheckout: 0 };
+
     const day = getDhakaDateStr();
     if (!vData.daily[day]) {
-      vData.daily[day] = { views: 0, unique: 0, mobile: 0, desktop: 0, sources: { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, Other: 0 } };
+      vData.daily[day] = { views: 0, unique: 0, mobile: 0, desktop: 0, sources: { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, TikTok: 0, YouTube: 0, Other: 0 } };
     }
     const bucket = vData.daily[day];
     vData.totalViews = (Number(vData.totalViews) || 0) + 1;
@@ -869,11 +886,18 @@ app.post("/api/track-visit", (req, res) => {
     if (device === "mobile") bucket.mobile = (Number(bucket.mobile) || 0) + 1;
     else bucket.desktop = (Number(bucket.desktop) || 0) + 1;
 
-    const srcName = classifyReferrer(referrer);
+    const srcName = classifyReferrer(referrer, utmSource, clickIdType);
     if (!bucket.sources) bucket.sources = {};
     bucket.sources[srcName] = (Number(bucket.sources[srcName]) || 0) + 1;
 
-    // Keep last 90 days
+    const camp = String(utmCampaign || "").trim();
+    if (camp || srcName !== "Direct") {
+      const cKey = `${srcName} :: ${camp || "(Organic / No Campaign)"}`;
+      if (!vData.campaigns[cKey]) vData.campaigns[cKey] = { source: srcName, campaign: camp || "(Organic / No Campaign)", medium: String(utmMedium || ""), views: 0, unique: 0 };
+      vData.campaigns[cKey].views += 1;
+      if (isNewSession) vData.campaigns[cKey].unique += 1;
+    }
+
     const keys = Object.keys(vData.daily).sort();
     if (keys.length > 90) {
       keys.slice(0, keys.length - 90).forEach(k => delete vData.daily[k]);
@@ -885,18 +909,33 @@ app.post("/api/track-visit", (req, res) => {
   }
 });
 
+app.post("/api/track-funnel", (req, res) => {
+  try {
+    const ev = String(req.body?.event || "");
+    const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {}, campaigns: {}, funnel: {} });
+    if (!vData.funnel || typeof vData.funnel !== "object") vData.funnel = { viewProduct: 0, addToCart: 0, beginCheckout: 0 };
+    if (ev === "view_product") vData.funnel.viewProduct = (Number(vData.funnel.viewProduct) || 0) + 1;
+    else if (ev === "add_to_cart") vData.funnel.addToCart = (Number(vData.funnel.addToCart) || 0) + 1;
+    else if (ev === "begin_checkout") vData.funnel.beginCheckout = (Number(vData.funnel.beginCheckout) || 0) + 1;
+    writeJson(VISITORS_FILE, vData);
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: false });
+  }
+});
+
 app.get("/api/visitors/summary", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
 
-  const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {} });
+  const vData = readJson(VISITORS_FILE, { totalViews: 0, totalUnique: 0, daily: {}, campaigns: {}, funnel: {} });
   const daily = vData.daily || {};
   const todayStr = getDhakaDateStr();
   const monthPrefix = todayStr.slice(0, 7);
 
   const todayBucket = daily[todayStr] || { views: 0, unique: 0, mobile: 0, desktop: 0, sources: {} };
   let monthViews = 0, monthUnique = 0, mobileTotal = 0, desktopTotal = 0;
-  const sourcesTotal = { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, Other: 0 };
+  const sourcesTotal = { Direct: 0, Facebook: 0, Instagram: 0, Google: 0, TikTok: 0, YouTube: 0, Other: 0 };
 
   Object.entries(daily).forEach(([d, b]) => {
     if (d.startsWith(monthPrefix)) {
@@ -912,6 +951,41 @@ app.get("/api/visitors/summary", (req, res) => {
     }
   });
 
+  // Build UTM Campaign + Source Sales & ROI attribution table
+  const orders = readJson(ORDERS_FILE, []);
+  const campMap = {};
+  Object.entries(vData.campaigns || {}).forEach(([k, c]) => {
+    campMap[k] = {
+      source: c.source || "Direct",
+      campaign: c.campaign || "(Organic / No Campaign)",
+      visitors: Number(c.unique) || Number(c.views) || 0,
+      views: Number(c.views) || 0,
+      orders: 0,
+      deliveredOrders: 0,
+      totalSales: 0,
+      deliveredSales: 0
+    };
+  });
+  orders.forEach(o => {
+    if (String(o.deliveryStatus || "").toUpperCase() === "CANCELLED") return;
+    const src = o.utmSource ? classifyReferrer("", o.utmSource, "") : (o.sourceLabel || "Direct");
+    const camp = o.utmCampaign || "(Organic / No Campaign)";
+    const k = `${src} :: ${camp}`;
+    if (!campMap[k]) {
+      campMap[k] = { source: src, campaign: camp, visitors: 0, views: 0, orders: 0, deliveredOrders: 0, totalSales: 0, deliveredSales: 0 };
+    }
+    const amt = Number(o.total) || 0;
+    campMap[k].orders += 1;
+    campMap[k].totalSales += amt;
+    const ds = String(o.deliveryStatus || "").toUpperCase();
+    const cs = String(o.courier?.status || "");
+    if (ds === "DELIVERED" || (/delivered/i.test(cs) && !/partial|cancel|return/i.test(cs))) {
+      campMap[k].deliveredOrders += 1;
+      campMap[k].deliveredSales += amt;
+    }
+  });
+  const campaignsList = Object.values(campMap).sort((a, b) => (b.totalSales - a.totalSales) || (b.visitors - a.visitors));
+
   const dailyList = Object.keys(daily).sort().reverse().slice(0, 14).map(d => ({
     date: d,
     views: Number(daily[d].views) || 0,
@@ -920,12 +994,21 @@ app.get("/api/visitors/summary", (req, res) => {
     desktop: Number(daily[d].desktop) || 0
   }));
 
+  const validOrdersCount = orders.filter(o => String(o.deliveryStatus || "").toUpperCase() !== "CANCELLED").length;
   res.json({
     today: { views: Number(todayBucket.views) || 0, unique: Number(todayBucket.unique) || 0 },
     month: { views: monthViews, unique: monthUnique },
     overall: { views: Number(vData.totalViews) || 0, unique: Number(vData.totalUnique) || 0 },
     devices: { mobile: mobileTotal, desktop: desktopTotal },
     sources: sourcesTotal,
+    funnel: {
+      visitors: Number(vData.totalUnique) || Number(vData.totalViews) || 0,
+      viewProduct: Number(vData.funnel?.viewProduct) || 0,
+      addToCart: Number(vData.funnel?.addToCart) || 0,
+      beginCheckout: Number(vData.funnel?.beginCheckout) || 0,
+      purchases: validOrdersCount
+    },
+    campaignsList,
     dailyList
   });
 });
@@ -1536,7 +1619,7 @@ app.get("/api/reports/summary", (req, res) => {
 
 // Cash on Delivery Order + Auto Courier Booking
 app.post("/api/orders/cod", async (req, res) => {
-  const { orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total } = req.body || {};
+  const { orderRef, name, phone, email, address, items, itemsSummary, subtotal, deliveryCharge, couponCode, discount, total, utmSource, utmMedium, utmCampaign, utmContent, sourceLabel } = req.body || {};
   if (!name || !phone || !address || !total) {
     return res.status(400).json({ status: "error", message: "Missing required order fields." });
   }
@@ -1558,6 +1641,11 @@ app.post("/api/orders/cod", async (req, res) => {
     couponCode: couponCode || "",
     discount: Number(discount) || 0,
     total: Number(total) || 0,
+    utmSource: String(utmSource || "").trim(),
+    utmMedium: String(utmMedium || "").trim(),
+    utmCampaign: String(utmCampaign || "").trim(),
+    utmContent: String(utmContent || "").trim(),
+    sourceLabel: String(sourceLabel || "").trim(),
     createdAt: new Date().toISOString()
   };
   orders.unshift(record);
@@ -1660,6 +1748,11 @@ app.post("/api/pay/sslcommerz", async (req, res) => {
       items: Array.isArray(items) ? items : [],
       itemsSummary: itemsSummary || "",
       total: numericTotal,
+      utmSource: String(req.body?.utmSource || "").trim(),
+      utmMedium: String(req.body?.utmMedium || "").trim(),
+      utmCampaign: String(req.body?.utmCampaign || "").trim(),
+      utmContent: String(req.body?.utmContent || "").trim(),
+      sourceLabel: String(req.body?.sourceLabel || "").trim(),
       createdAt: new Date().toISOString()
     });
     writeJson(ORDERS_FILE, orders);
