@@ -457,7 +457,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v83",
+    build: "v85",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1074,12 +1074,20 @@ function enrichOrderItems(rawItems) {
 
 function getDiscountRules() {
   const s = getSettings();
+  let routineCombos = { allRoutines: { enabled: false, type: "percent", value: 10, label: "Routine Combo Save 10%" }, specific: [] };
+  try {
+    if (s.ROUTINE_COMBOS_JSON) {
+      const parsed = typeof s.ROUTINE_COMBOS_JSON === "string" ? JSON.parse(s.ROUTINE_COMBOS_JSON) : s.ROUTINE_COMBOS_JSON;
+      if (parsed && typeof parsed === "object") routineCombos = parsed;
+    }
+  } catch {}
   return {
     allowCouponOnDiscounted: String(s.ALLOW_COUPON_ON_DISCOUNTED) !== "false",
     extraDiscountEnabled: String(s.EXTRA_DISCOUNT_ENABLED) === "true",
     extraDiscountMinAmount: Math.max(0, Number(s.EXTRA_DISCOUNT_MIN) || 0),
     extraDiscountPercent: Math.max(0, Math.min(99, Number(s.EXTRA_DISCOUNT_PCT) || 0)),
-    offerOccasion: String(s.OFFER_OCCASION || "").trim()
+    offerOccasion: String(s.OFFER_OCCASION || "").trim(),
+    routineCombos
   };
 }
 
