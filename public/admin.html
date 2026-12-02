@@ -933,6 +933,41 @@
       </section>
 
       <section id="couponsTab" class="tab-panel hidden space-y-6">
+        <!-- Discount & Coupon Rules -->
+        <div class="bg-white rounded-2xl border border-[#E6DEC8] p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-semibold text-base text-[#1F1D1A]">Discount &amp; Coupon Rules</h2>
+              <p class="text-xs text-[#645E56]">ডিসকাউন্ট দেওয়া প্রোডাক্টে কুপন কাজ করবে কি না এবং নির্দিষ্ট টাকার বেশি কিনলে এক্সট্রা ডিসকাউন্ট থাকবে কি না সেট করুন।</p>
+            </div>
+            <button id="saveDiscountRulesBtn" type="button" class="px-5 py-2 rounded-full bg-[#1F1D1A] text-white text-xs font-semibold hover:bg-[#36322D]">Save Discount Rules</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <label class="flex items-start gap-2.5 p-3.5 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] cursor-pointer">
+              <input id="ruleAllowCouponOnDisc" type="checkbox" checked class="mt-0.5 accent-[#1F1D1A]" />
+              <div>
+                <span class="font-semibold text-[#1F1D1A] block">Allow Coupons on Already-Discounted Products</span>
+                <span class="text-[11px] text-[#645E56]">বন্ধ রাখলে যেসব প্রোডাক্টে আগে থেকেই Offer Price / % OFF আছে, সেগুলোতে কুপন কোড কাজ করবে না।</span>
+              </div>
+            </label>
+            <div class="p-3.5 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] space-y-2.5">
+              <label class="flex items-center gap-2 cursor-pointer font-semibold text-[#1F1D1A]">
+                <input id="ruleExtraDiscEnabled" type="checkbox" class="accent-[#1F1D1A]" />
+                <span>Enable Extra Discount on Minimum Purchase</span>
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-[#645E56] mb-1">Min Order Amount (৳)</label>
+                  <input id="ruleExtraDiscMin" type="number" min="0" placeholder="e.g. 3000" class="w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-[#645E56] mb-1">Extra Discount (%)</label>
+                  <input id="ruleExtraDiscPct" type="number" min="0" max="99" placeholder="e.g. 5" class="w-full px-2.5 py-1.5 rounded-lg border border-[#DFD5C3] bg-white" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="bg-white rounded-2xl border border-[#E6DEC8] p-6 space-y-4">
           <h2 class="font-semibold text-base">Create Promo / Coupon Code</h2>
           <form id="addCouponForm" class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
@@ -957,6 +992,10 @@
               <button type="button" data-coupon-days="15" class="coupon-preset-btn px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] hover:bg-[#EFE8D8] font-semibold">+15 Days</button>
               <button type="button" data-coupon-days="30" class="coupon-preset-btn px-2.5 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] hover:bg-[#EFE8D8] font-semibold">+30 Days</button>
             </div>
+            <label class="sm:col-span-4 inline-flex items-center gap-2 text-xs font-medium text-[#1F1D1A] cursor-pointer">
+              <input name="showOnStorefront" type="checkbox" value="true" checked class="accent-[#1F1D1A]" />
+              <span>Show this coupon publicly on website storefront &amp; cart</span>
+            </label>
             <div class="sm:col-span-4">
               <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1F1D1A] text-white font-semibold hover:bg-[#36322D]">+ Create Promo Code</button>
             </div>
@@ -1448,6 +1487,10 @@
         if (document.getElementById("fuWaToken")) document.getElementById("fuWaToken").value = settings?.WHATSAPP_TOKEN || "";
         if (document.getElementById("fuWaWebhook")) document.getElementById("fuWaWebhook").value = settings?.WHATSAPP_WEBHOOK_URL || "";
         if (document.getElementById("fuSenderMessenger")) document.getElementById("fuSenderMessenger").value = settings?.FOLLOWUP_MESSENGER || "";
+        if (document.getElementById("ruleAllowCouponOnDisc")) document.getElementById("ruleAllowCouponOnDisc").checked = String(settings?.ALLOW_COUPON_ON_DISCOUNTED) !== "false";
+        if (document.getElementById("ruleExtraDiscEnabled")) document.getElementById("ruleExtraDiscEnabled").checked = String(settings?.EXTRA_DISCOUNT_ENABLED) === "true";
+        if (document.getElementById("ruleExtraDiscMin")) document.getElementById("ruleExtraDiscMin").value = settings?.EXTRA_DISCOUNT_MIN || "";
+        if (document.getElementById("ruleExtraDiscPct")) document.getElementById("ruleExtraDiscPct").value = settings?.EXTRA_DISCOUNT_PCT || "";
 
         const activeCouriers = Object.entries(health.couriersConfigured || {})
           .filter(([, ok]) => ok)
@@ -2562,6 +2605,22 @@
       openNext();
     }
 
+    document.getElementById("saveDiscountRulesBtn")?.addEventListener("click", async () => {
+      const payload = {
+        ALLOW_COUPON_ON_DISCOUNTED: document.getElementById("ruleAllowCouponOnDisc")?.checked ? "true" : "false",
+        EXTRA_DISCOUNT_ENABLED: document.getElementById("ruleExtraDiscEnabled")?.checked ? "true" : "false",
+        EXTRA_DISCOUNT_MIN: (document.getElementById("ruleExtraDiscMin")?.value || "0").trim(),
+        EXTRA_DISCOUNT_PCT: (document.getElementById("ruleExtraDiscPct")?.value || "0").trim()
+      };
+      const r = await fetch(`/api/settings?key=${encodeURIComponent(adminKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (r.ok) showToast("Discount & Coupon rules saved!");
+      else showToast("Failed to save discount rules.");
+    });
+
     document.getElementById("saveFollowupSenderBtn")?.addEventListener("click", async () => {
       const payload = {
         FOLLOWUP_WHATSAPP: (document.getElementById("fuSenderWa")?.value || "").trim(),
@@ -3178,6 +3237,7 @@
     document.getElementById("addCouponForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const payload = Object.fromEntries(new FormData(e.target).entries());
+      payload.showOnStorefront = Boolean(e.target.elements.namedItem("showOnStorefront")?.checked);
       const res = await fetch(`/api/coupons?key=${encodeURIComponent(adminKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
