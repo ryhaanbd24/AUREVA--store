@@ -290,7 +290,7 @@ app.get(["/", "/index.html"], (req, res) => {
 
   renderedTpl = renderedTpl.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escAttr(seoTitle)}</title>`);
   const waNum = String(getSettings().FOLLOWUP_WHATSAPP || cfg.whatsappNumber || "").trim();
-  const bootScript = `${seoMetaHtml}\n${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};window.__AUREVA_WHATSAPP__=${safeJsonForHtml(waNum)};</script>`;
+  const bootScript = `${seoMetaHtml}\n${gaScript}<script>window.__INITIAL_SITE_CONFIG__=${safeJsonForHtml(cfg)};window.__INITIAL_PRODUCTS__=${safeJsonForHtml(products)};window.__INITIAL_PIXEL_ID__=${safeJsonForHtml(fbPixelId)};window.__AUREVA_WHATSAPP__=${safeJsonForHtml(waNum)};window.__INITIAL_PUBLIC_COUPONS__=${safeJsonForHtml(getPublicCouponsList())};window.__INITIAL_DISCOUNT_RULES__=${safeJsonForHtml(getDiscountRules())};</script>`;
   const out = renderedTpl.includes("</head>") ? renderedTpl.replace("</head>", bootScript + "\n</head>") : bootScript + renderedTpl;
   res.type("html").send(out);
 });
@@ -457,7 +457,7 @@ app.get("/api/health", (req, res) => {
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v80",
+    build: "v81",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1072,7 +1072,33 @@ function enrichOrderItems(rawItems) {
   return enriched;
 }
 
-function computeCouponDiscount(code, subtotal) {
+function getDiscountRules() {
+  const s = getSettings();
+  return {
+    allowCouponOnDiscounted: String(s.ALLOW_COUPON_ON_DISCOUNTED) !== "false",
+    extraDiscountEnabled: String(s.EXTRA_DISCOUNT_ENABLED) === "true",
+    extraDiscountMinAmount: Math.max(0, Number(s.EXTRA_DISCOUNT_MIN) || 0),
+    extraDiscountPercent: Math.max(0, Math.min(99, Number(s.EXTRA_DISCOUNT_PCT) || 0))
+  };
+}
+
+function getPublicCouponsList() {
+  const todayStr = getDhakaDateStr();
+  return readJson(COUPONS_FILE, []).filter(c => {
+    if (c.active === false || c.archived || c.showOnStorefront === false) return false;
+    if (c.startDate && todayStr < c.startDate) return false;
+    if (c.endDate && todayStr > c.endDate) return false;
+    return true;
+  }).map(c => ({
+    code: c.code,
+    type: c.type,
+    value: c.value,
+    minOrder: c.minOrder || 0,
+    endDate: c.endDate || ""
+  }));
+}
+
+function computeCouponDiscount(code, subtotal, items) {
   if (!code) return { valid: false, discount: 0, message: "Enter a promo code." };
   const coupons = readJson(COUPONS_FILE, []);
   const norm = String(code).trim().toUpperCase();
@@ -1085,19 +1111,40 @@ function computeCouponDiscount(code, subtotal) {
   if (c.endDate && todayStr > c.endDate) {
     return { valid: false, discount: 0, message: `This promo code expired on ${c.endDate}.` };
   }
+  const rules = getDiscountRules();
+  let eligibleSub = Number(subtotal) || 0;
+  if (!rules.allowCouponOnDiscounted && Array.isArray(items) && items.length > 0) {
+    const prods = getProducts();
+    eligibleSub = items.reduce((sum, it) => {
+      const p = prods.find(x => x.id === (it.id || it.productId));
+      const qty = Math.max(1, Number(it.qty) || 1);
+      if (!p) return sum + (Number(it.price) || 0) * qty;
+      const hasDisc = p.offerPrice && Number(p.offerPrice) > 0 && Number(p.offerPrice) < Number(p.price);
+      if (hasDisc) return sum;
+      return sum + Number(p.price) * qty;
+    }, 0);
+    if (eligibleSub <= 0) {
+      return { valid: false, discount: 0, message: "Promo codes cannot be applied to already-discounted products." };
+    }
+  }
   const sub = Number(subtotal) || 0;
   if (c.minOrder && sub < Number(c.minOrder)) {
     return { valid: false, discount: 0, message: `Minimum order ৳${Number(c.minOrder).toLocaleString()} required.` };
   }
   const val = Number(c.value) || 0;
-  const discount = c.type === "percent" ? Math.round((sub * val) / 100) : Math.min(sub, Math.round(val));
-  return { valid: true, code: norm, discount, finalSubtotal: Math.max(0, sub - discount), message: `Applied ${norm}: -৳${discount.toLocaleString()}` };
+  const discount = c.type === "percent" ? Math.round((eligibleSub * val) / 100) : Math.min(eligibleSub, Math.round(val));
+  const note = (!rules.allowCouponOnDiscounted && eligibleSub < sub) ? " (regular-price items only)" : "";
+  return { valid: true, code: norm, discount, finalSubtotal: Math.max(0, sub - discount), message: `Applied ${norm}: -৳${discount.toLocaleString()}${note}` };
 }
 
 // Public & Admin Coupon Routes
+app.get("/api/coupons/public", (req, res) => {
+  res.json({ coupons: getPublicCouponsList(), rules: getDiscountRules() });
+});
+
 app.post("/api/coupons/validate", (req, res) => {
-  const { code, subtotal } = req.body || {};
-  res.json(computeCouponDiscount(code, subtotal));
+  const { code, subtotal, items } = req.body || {};
+  res.json(computeCouponDiscount(code, subtotal, items));
 });
 
 app.get("/api/coupons", (req, res) => {
@@ -1109,7 +1156,7 @@ app.get("/api/coupons", (req, res) => {
 app.post("/api/coupons", (req, res) => {
   const key = req.query.key || req.headers["x-admin-key"];
   if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
-  const { code, type, value, minOrder, startDate, endDate } = req.body || {};
+  const { code, type, value, minOrder, startDate, endDate, showOnStorefront } = req.body || {};
   const cleanCode = String(code || "").trim().toUpperCase();
   if (!cleanCode || !value) return res.status(400).json({ error: "Code and value are required." });
   const coupons = readJson(COUPONS_FILE, []).filter(c => String(c.code).toUpperCase() !== cleanCode);
@@ -1120,6 +1167,7 @@ app.post("/api/coupons", (req, res) => {
     minOrder: Number(minOrder) || 0,
     startDate: String(startDate || getDhakaDateStr()).trim(),
     endDate: String(endDate || "").trim(),
+    showOnStorefront: showOnStorefront !== false && showOnStorefront !== "false",
     active: true,
     createdAt: new Date().toISOString()
   };
