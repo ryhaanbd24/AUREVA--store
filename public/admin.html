@@ -943,6 +943,10 @@
             <button id="saveDiscountRulesBtn" type="button" class="px-5 py-2 rounded-full bg-[#1F1D1A] text-white text-xs font-semibold hover:bg-[#36322D]">Save Discount Rules</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="sm:col-span-2">
+              <label class="block font-semibold text-[#1F1D1A] mb-1">Offer Occasion / Reason (কি উপলক্ষে ডিসকাউন্ট দিচ্ছেন?)</label>
+              <input id="ruleOfferOccasion" type="text" placeholder="e.g. Winter Glow Sale, Eid Special Offer, Year-End Sale (ওয়েবসাইটে দেখাবে)" class="w-full px-3 py-2 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2]" />
+            </div>
             <label class="flex items-start gap-2.5 p-3.5 rounded-xl border border-[#DFD5C3] bg-[#FAF7F2] cursor-pointer">
               <input id="ruleAllowCouponOnDisc" type="checkbox" checked class="mt-0.5 accent-[#1F1D1A]" />
               <div>
@@ -1491,6 +1495,7 @@
         if (document.getElementById("ruleExtraDiscEnabled")) document.getElementById("ruleExtraDiscEnabled").checked = String(settings?.EXTRA_DISCOUNT_ENABLED) === "true";
         if (document.getElementById("ruleExtraDiscMin")) document.getElementById("ruleExtraDiscMin").value = settings?.EXTRA_DISCOUNT_MIN || "";
         if (document.getElementById("ruleExtraDiscPct")) document.getElementById("ruleExtraDiscPct").value = settings?.EXTRA_DISCOUNT_PCT || "";
+        if (document.getElementById("ruleOfferOccasion")) document.getElementById("ruleOfferOccasion").value = settings?.OFFER_OCCASION || "";
 
         const activeCouriers = Object.entries(health.couriersConfigured || {})
           .filter(([, ok]) => ok)
@@ -2610,7 +2615,8 @@
         ALLOW_COUPON_ON_DISCOUNTED: document.getElementById("ruleAllowCouponOnDisc")?.checked ? "true" : "false",
         EXTRA_DISCOUNT_ENABLED: document.getElementById("ruleExtraDiscEnabled")?.checked ? "true" : "false",
         EXTRA_DISCOUNT_MIN: (document.getElementById("ruleExtraDiscMin")?.value || "0").trim(),
-        EXTRA_DISCOUNT_PCT: (document.getElementById("ruleExtraDiscPct")?.value || "0").trim()
+        EXTRA_DISCOUNT_PCT: (document.getElementById("ruleExtraDiscPct")?.value || "0").trim(),
+        OFFER_OCCASION: (document.getElementById("ruleOfferOccasion")?.value || "").trim()
       };
       const r = await fetch(`/api/settings?key=${encodeURIComponent(adminKey)}`, {
         method: "POST",
