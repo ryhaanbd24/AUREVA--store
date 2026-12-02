@@ -113,6 +113,7 @@
               <span class="w-5 h-[1.5px] bg-[#B8533E]"></span>
               <span data-i18n="hero_kicker">Curated K-Beauty • Dhaka, Bangladesh</span>
             </div>
+            <div id="storefrontCouponsBar" class="hidden flex flex-wrap items-center gap-1.5 text-[11px] leading-snug"></div>
             <h1 class="font-serif-editorial text-2xl sm:text-3xl lg:text-4xl font-bold text-[#171311] leading-[1.08] tracking-tight">
               <span data-i18n="hero_title">Know Your Skin. Choose Your Routine.</span>
             </h1>
@@ -329,9 +330,6 @@
         <span id="resultsCount" class="font-medium text-[#463E38]">Curated K-Beauty Essentials</span>
         <button id="resetFiltersBtn" type="button" class="hidden text-[#8C7355] underline hover:text-[#1F1D1A]">Reset filters</button>
       </div>
-
-      <!-- Active Coupons & Extra Discount Banner -->
-      <div id="storefrontCouponsBar" class="hidden mb-5 p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-[#FDF5F0] via-[#FAF3EA] to-[#EEF5F0] border border-[#DFD2C3] flex flex-wrap items-center justify-between gap-2.5 text-xs"></div>
 
       <!-- Product Grid -->
       <div id="productGrid" class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5"></div>
@@ -3335,19 +3333,21 @@
       const cartBox = document.getElementById("cartAvailableCoupons");
       const hasExtra = rules.extraDiscountEnabled && rules.extraDiscountMinAmount > 0 && rules.extraDiscountPercent > 0;
       if (bar) {
-        if (coupons.length === 0 && !hasExtra) {
+        const occ = String(rules.offerOccasion || "").trim();
+        if (coupons.length === 0 && !hasExtra && !occ) {
           bar.classList.add("hidden");
         } else {
           bar.classList.remove("hidden");
+          const occHtml = occ ? `<span class="font-bold text-[#B8533E]">${occ}:</span>` : `<span class="font-bold text-[#171311]">Active Offers:</span>`;
           const chips = coupons.map(c => {
             const valLbl = c.type === "percent" ? `${c.value}% OFF` : `৳${c.value} OFF`;
             const minLbl = c.minOrder > 0 ? ` (Min ৳${Number(c.minOrder).toLocaleString()})` : "";
-            return `<button type="button" data-copy-coupon="${c.code}" class="copy-coupon-chip inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-dashed border-[#B8533E] text-[#171311] font-semibold hover:bg-[#171311] hover:text-white transition-colors" title="Click to copy code"><span>🎟️ <span class="font-mono font-bold">${c.code}</span> • ${valLbl}${minLbl}</span><span class="text-[10px] underline">Copy</span></button>`;
+            return `<button type="button" data-copy-coupon="${c.code}" class="copy-coupon-chip inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/90 border border-dashed border-[#B8533E] text-[#171311] font-semibold hover:bg-[#171311] hover:text-white transition-colors" title="Click to copy code"><span class="font-mono font-bold">${c.code}</span><span>• ${valLbl}${minLbl}</span></button>`;
           }).join("");
           const extraChip = hasExtra
-            ? `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-700 text-white font-bold">✨ Buy ৳${Number(rules.extraDiscountMinAmount).toLocaleString()}+ &amp; Get Extra ${rules.extraDiscountPercent}% OFF</span>`
+            ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-700 text-white font-bold">Buy ৳${Number(rules.extraDiscountMinAmount).toLocaleString()}+ → Extra ${rules.extraDiscountPercent}% OFF</span>`
             : "";
-          bar.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span class="font-bold text-[#171311]">Active Offers:</span>${chips}${extraChip}</div>`;
+          bar.innerHTML = `${occHtml}${chips}${extraChip}`;
           bar.querySelectorAll(".copy-coupon-chip").forEach(btn => {
             btn.addEventListener("click", async () => {
               const code = btn.getAttribute("data-copy-coupon");
