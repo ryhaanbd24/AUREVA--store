@@ -445,8 +445,12 @@
           <div class="lg:col-span-7 bg-[#FAF7F2] rounded-3xl p-6 border border-[#E6DEC8]">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
               <div>
-                <h3 class="font-serif-editorial text-2xl font-semibold text-[#1F1D1A]" data-i18n="routine_rec_title">Your Recommended 3-Step Kit</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-serif-editorial text-2xl font-semibold text-[#1F1D1A]" data-i18n="routine_rec_title">Your Recommended 3-Step Kit</h3>
+                  <span id="routineComboBadge" class="hidden px-2.5 py-0.5 rounded-full bg-[#DC2626] text-white text-[11px] font-extrabold shadow-sm"></span>
+                </div>
                 <p id="routineBundleTotal" class="text-xs text-[#463E38] mt-0.5">Bundle Total: ৳0</p>
+                <p id="routineComboCouponNote" class="hidden text-[11px] font-semibold text-emerald-700 mt-1"></p>
               </div>
               <button id="addRoutineBundleBtn" type="button" class="inline-flex items-center gap-2 bg-[#1F1D1A] text-[#FAF7F2] px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium hover:bg-[#36322D] transition-colors">
                 <i data-lucide="shopping-bag" class="w-4 h-4"></i>
@@ -654,6 +658,10 @@
           <div id="cartDiscountRow" class="hidden flex justify-between text-emerald-700 font-medium">
             <span>Promo Discount</span>
             <span id="cartDiscountVal">-৳0</span>
+          </div>
+          <div id="cartRoutineDiscountRow" class="hidden flex justify-between text-emerald-700 font-medium">
+            <span id="cartRoutineDiscountLabel">Routine Combo Offer</span>
+            <span id="cartRoutineDiscountVal">-৳0</span>
           </div>
           <div id="cartExtraDiscountRow" class="hidden flex justify-between text-emerald-700 font-medium">
             <span id="cartExtraDiscountLabel">Extra Order Discount</span>
@@ -1363,12 +1371,58 @@
       }).filter(Boolean);
     }
 
+    function getActiveRoutineCombo(skin, concern) {
+      const rc = (window.__INITIAL_DISCOUNT_RULES__ || {}).routineCombos;
+      if (!rc) return null;
+      const spec = Array.isArray(rc.specific)
+        ? rc.specific.find(x => x.skin === skin && x.concern === concern && Number(x.value) > 0)
+        : null;
+      if (spec) return spec;
+      if (rc.allRoutines && rc.allRoutines.enabled && Number(rc.allRoutines.value) > 0) {
+        return rc.allRoutines;
+      }
+      return null;
+    }
+
     function renderRoutine() {
       const rec = getRoutineRecommendation();
       document.getElementById("routineCounselorNote").textContent = rec.note;
       const entries = getRoutineItems(rec);
       const total = entries.reduce((s, e) => s + getEffectivePrice(e.product), 0);
-      document.getElementById("routineBundleTotal").textContent = `Bundle Total: ৳${total.toLocaleString()} (${entries.length} products)`;
+      const comboRule = getActiveRoutineCombo(state.routineSkin, state.routineConcern);
+      const comboBadgeEl = document.getElementById("routineComboBadge");
+      const totalEl = document.getElementById("routineBundleTotal");
+      if (comboRule && Number(comboRule.value) > 0 && entries.length > 0) {
+        const comboDisc = comboRule.type === "fixed"
+          ? Math.min(total, Number(comboRule.value))
+          : Math.round((total * Number(comboRule.value)) / 100);
+        const finalBundle = Math.max(0, total - comboDisc);
+        if (comboBadgeEl) {
+          comboBadgeEl.textContent = comboRule.label || (comboRule.type === "fixed" ? `Combo ৳${comboRule.value} OFF` : `Combo ${comboRule.value}% OFF`);
+          comboBadgeEl.classList.remove("hidden");
+        }
+        if (totalEl) {
+          totalEl.innerHTML = `Bundle Total: <strong class="text-[#171311]">৳${finalBundle.toLocaleString()}</strong> <span style="text-decoration-thickness:2px;text-decoration-color:#DC2626;" class="line-through text-[#6E6259] ml-1">৳${total.toLocaleString()}</span> <span class="text-emerald-700 font-bold ml-1">(Save ৳${comboDisc.toLocaleString()})</span>`;
+        }
+        const comboCouponEl = document.getElementById("routineComboCouponNote");
+        if (comboCouponEl) {
+          const rules = window.__INITIAL_DISCOUNT_RULES__ || {};
+          if (rules.allowCouponOnRoutineCombo !== false) {
+            const pubCodes = (window.__INITIAL_PUBLIC_COUPONS__ || []).map(c => c.code).filter(Boolean).slice(0, 3);
+            comboCouponEl.textContent = pubCodes.length
+              ? `🎟️ কম্বো অফারের সাথেও নরমাল কুপন কোড (${pubCodes.join(", ")}) ব্যবহার করা যাবে!`
+              : "🎟️ কম্বো অফারের সাথেও নরমাল কুপন কোড ব্যবহার করা যাবে (চেকআউটে কোড দিন)।";
+            comboCouponEl.classList.remove("hidden");
+          } else {
+            comboCouponEl.classList.add("hidden");
+          }
+        }
+      } else {
+        if (comboBadgeEl) comboBadgeEl.classList.add("hidden");
+        const comboCouponEl = document.getElementById("routineComboCouponNote");
+        if (comboCouponEl) comboCouponEl.classList.add("hidden");
+        if (totalEl) totalEl.textContent = `Bundle Total: ৳${total.toLocaleString()} (${entries.length} products)`;
+      }
 
       const steps = ["Step 1 • Cleanse / Prep", "Step 2 • Treat / Hydrate", "Step 3 • Seal / Protect"];
       const gridEl = document.getElementById("routineStepsGrid");
@@ -1471,9 +1525,43 @@
         `;
       }).join("");
 
-      const disc = Math.min(subtotal, Number(state.couponDiscount) || 0);
-      const afterPromo = Math.max(0, subtotal - disc);
+      let routineDisc = 0;
+      if (state.activeRoutineCombo && Array.isArray(state.activeRoutineCombo.ids) && state.activeRoutineCombo.ids.length > 0) {
+        const allPresent = state.activeRoutineCombo.ids.every(id => (Number(state.cart[id]) || 0) > 0);
+        if (allPresent) {
+          const rSum = state.activeRoutineCombo.ids.reduce((s, id) => {
+            const p = PRODUCTS.find(x => x.id === id);
+            return s + (p ? getEffectivePrice(p) : 0);
+          }, 0);
+          routineDisc = state.activeRoutineCombo.type === "fixed"
+            ? Math.min(rSum, Number(state.activeRoutineCombo.value) || 0)
+            : Math.round((rSum * (Number(state.activeRoutineCombo.value) || 0)) / 100);
+        } else {
+          state.activeRoutineCombo = null;
+        }
+      }
+      state.routineComboDiscount = routineDisc;
+      const rRow = document.getElementById("cartRoutineDiscountRow");
+      const rVal = document.getElementById("cartRoutineDiscountVal");
+      const rLbl = document.getElementById("cartRoutineDiscountLabel");
+      if (rRow && rVal) {
+        rRow.classList.toggle("hidden", routineDisc <= 0);
+        if (rLbl && state.activeRoutineCombo?.label) rLbl.textContent = state.activeRoutineCombo.label;
+        rVal.textContent = `-৳${routineDisc.toLocaleString()}`;
+      }
+
       const rules = window.__INITIAL_DISCOUNT_RULES__ || {};
+      if (routineDisc > 0 && rules.allowCouponOnRoutineCombo === false && state.couponCode) {
+        state.couponCode = "";
+        state.couponDiscount = 0;
+        const cMsg = document.getElementById("couponStatusMsg");
+        if (cMsg) {
+          cMsg.textContent = "Normal coupon codes cannot be combined with Routine Combo Offers.";
+          cMsg.className = "text-[11px] font-medium text-rose-600";
+        }
+      }
+      const disc = Math.min(subtotal, Number(state.couponDiscount) || 0);
+      const afterPromo = Math.max(0, subtotal - routineDisc - disc);
       let extraDisc = 0;
       const extraBanner = document.getElementById("cartExtraDiscountBanner");
       if (rules.extraDiscountEnabled && rules.extraDiscountMinAmount > 0 && rules.extraDiscountPercent > 0) {
@@ -1855,20 +1943,77 @@
         const el = document.getElementById("exploreCatTitle");
         if (el) el.textContent = cfg.exploreCatTitle;
       }
+      if (window.__exploreCatTimer) { clearInterval(window.__exploreCatTimer); window.__exploreCatTimer = null; }
       if (Array.isArray(cfg.exploreCategories) && cfg.exploreCategories.length > 0) {
         const grid = document.getElementById("exploreCategoryGrid");
         if (grid) {
-          grid.innerHTML = cfg.exploreCategories.map(c => `
+          const autoRotate = cfg.exploreAutoRotate === true || cfg.exploreAutoRotate === "true" || cfg.exploreAutoRotate === "on";
+          const rotateMs = Math.max(1500, Number(cfg.exploreRotateMs) || 3000);
+          const catPools = [];
+          grid.innerHTML = cfg.exploreCategories.map((c, cIdx) => {
+            const catKey = String(c.category || "").trim().toLowerCase();
+            const manualImgs = [c.imageUrl, c.imageUrl2, c.imageUrl3].map(x => String(x || "").trim()).filter(Boolean);
+            const selectedIds = Array.isArray(c.selectedProductIds) ? c.selectedProductIds : [];
+            const cardMode = c.displayMode || "auto"; // "auto" | "manual"
+            let prodPool = [];
+            if (cardMode !== "manual") {
+              if (selectedIds.length > 0) {
+                prodPool = selectedIds.map(pid => PRODUCTS.find(p => p.id === pid)).filter(Boolean);
+              } else if (autoRotate || c.autoProducts) {
+                prodPool = PRODUCTS.filter(p => !catKey || catKey === "all" || String(p.category || "").toLowerCase().includes(catKey) || catKey.includes(String(p.category || "").toLowerCase()));
+              }
+            }
+            const poolImgs = prodPool.map(p => ({
+              src: p.imageUrl || (Array.isArray(p.images) && p.images[0]) || IMG_MAP[p.category] || IMG_MAP.Serum,
+              label: `${p.brand ? p.brand + " " : ""}${p.name || ""}`.trim()
+            })).filter(x => x.src);
+            const fallbackPool = manualImgs.map(src => ({ src, label: c.title || "" }));
+            const finalPool = (cardMode !== "manual" && poolImgs.length > 0 && (selectedIds.length > 0 || autoRotate || c.autoProducts))
+              ? poolImgs
+              : (fallbackPool.length ? fallbackPool : [{ src: IMG_MAP[c.category] || IMG_MAP.Serum, label: c.title || "" }]);
+            const slotCount = cardMode === "manual"
+              ? Math.max(1, Math.min(3, manualImgs.length || 1))
+              : (manualImgs.length >= 3 ? 3 : manualImgs.length === 2 ? 2 : (finalPool.length >= 2 && (selectedIds.length >= 2 || autoRotate) ? Math.min(3, finalPool.length) : 1));
+            catPools[cIdx] = { pool: finalPool, offset: 0, slots: slotCount };
+
+            const initImgs = [];
+            for (let s = 0; s < catPools[cIdx].slots; s++) {
+              initImgs.push(finalPool[s % finalPool.length]);
+            }
+            const mediaHtml = initImgs.length === 1
+              ? `<div class="aspect-[4/3] overflow-hidden bg-[#F2ECE1] relative"><img data-ec-img="${cIdx}-0" src="${initImgs[0].src}" alt="${c.title || ""}" class="w-full h-full object-cover group-hover:scale-105 transition-all duration-500" />${finalPool.length > 1 ? `<span data-ec-cap="${cIdx}" class="absolute bottom-1.5 left-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-[10px] font-medium truncate">${initImgs[0].label}</span>` : ""}</div>`
+              : `<div class="aspect-[4/3] grid ${initImgs.length === 2 ? "grid-cols-2" : "grid-cols-3"} gap-0.5 overflow-hidden bg-[#E6DEC8] relative">${initImgs.map((it, sIdx) => `<img data-ec-img="${cIdx}-${sIdx}" src="${it.src}" alt="${it.label || c.title || ""}" class="w-full h-full object-cover group-hover:scale-105 transition-all duration-500" />`).join("")}</div>`;
+            return `
             <button type="button" data-cat-jump="${c.category || "All"}" class="group text-left rounded-2xl overflow-hidden bg-white border border-[#E6DEC8] hover:shadow-md transition-all">
-              <div class="aspect-[4/3] overflow-hidden bg-[#F2ECE1]">
-                <img src="${c.imageUrl || IMG_MAP[c.category] || IMG_MAP.Serum}" alt="${c.title || ""}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-              </div>
+              ${mediaHtml}
               <div class="p-3.5">
                 <h3 class="font-serif-editorial text-lg font-semibold text-[#1F1D1A]">${c.title || ""}</h3>
                 <p class="text-xs text-[#463E38] mt-0.5">${c.subtitle || ""}</p>
               </div>
-            </button>
-          `).join("");
+            </button>`;
+          }).join("");
+
+          if (autoRotate && catPools.some(cp => cp.pool.length > 1)) {
+            window.__exploreCatTimer = setInterval(() => {
+              catPools.forEach((cp, cIdx) => {
+                if (cp.pool.length <= 1) return;
+                cp.offset = (cp.offset + 1) % cp.pool.length;
+                for (let s = 0; s < cp.slots; s++) {
+                  const imgEl = grid.querySelector(`[data-ec-img="${cIdx}-${s}"]`);
+                  const item = cp.pool[(cp.offset + s) % cp.pool.length];
+                  if (imgEl && item) {
+                    imgEl.style.opacity = "0.55";
+                    setTimeout(() => {
+                      imgEl.src = item.src;
+                      imgEl.style.opacity = "1";
+                    }, 160);
+                  }
+                }
+                const capEl = grid.querySelector(`[data-ec-cap="${cIdx}"]`);
+                if (capEl) capEl.textContent = cp.pool[cp.offset].label || "";
+              });
+            }, rotateMs);
+          }
           grid.querySelectorAll("[data-cat-jump]").forEach(btn => {
             btn.addEventListener("click", () => {
               state.category = btn.dataset.catJump;
@@ -2340,7 +2485,18 @@
 
       document.getElementById("addRoutineBundleBtn").addEventListener("click", () => {
         const rec = getRoutineRecommendation();
-        getRoutineItems(rec).forEach(e => addToCart(e.product.id));
+        const items = getRoutineItems(rec).map(e => e.product);
+        const comboRule = getActiveRoutineCombo(state.routineSkin, state.routineConcern);
+        items.forEach(p => addToCart(p.id));
+        if (comboRule && Number(comboRule.value) > 0 && items.length > 0 && items.every(p => (Number(state.cart[p.id]) || 0) > 0)) {
+          state.activeRoutineCombo = {
+            ids: items.map(p => p.id),
+            type: comboRule.type,
+            value: Number(comboRule.value),
+            label: comboRule.label || "Routine Combo Offer"
+          };
+          renderCart();
+        }
         document.getElementById("cartDrawer").classList.remove("hidden");
       });
 
@@ -2477,7 +2633,7 @@
           return p ? { id: p.id, name: p.name, brand: p.brand, qty, price: getEffectivePrice(p), lineTotal: getEffectivePrice(p) * qty } : { id, qty };
         });
         const subtotal = items.reduce((sum, item) => sum + (item.lineTotal || 0), 0);
-        const discount = Math.min(subtotal, (Number(state.couponDiscount) || 0) + (Number(state.extraDiscount) || 0));
+        const discount = Math.min(subtotal, (Number(state.routineComboDiscount) || 0) + (Number(state.couponDiscount) || 0) + (Number(state.extraDiscount) || 0));
         const deliveryCharge = Number(state.deliveryCharge) || 0;
         const total = Math.max(0, subtotal - discount) + deliveryCharge;
         const couponCode = state.couponCode || "";
@@ -2554,7 +2710,8 @@
             body: JSON.stringify({
             code,
             subtotal,
-            items: Object.entries(state.cart).map(([id, qty]) => ({ id, qty }))
+            items: Object.entries(state.cart).map(([id, qty]) => ({ id, qty })),
+            hasRoutineCombo: Boolean(state.activeRoutineCombo && state.routineComboDiscount > 0)
           })
           });
           const data = await res.json();
@@ -3385,6 +3542,7 @@
           window.__INITIAL_PUBLIC_COUPONS__ = d.coupons || [];
           window.__INITIAL_DISCOUNT_RULES__ = d.rules || {};
           renderPublicCoupons();
+          renderRoutine();
           renderCart();
         }
       }).catch(() => {});
