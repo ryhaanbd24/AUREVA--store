@@ -3,7 +3,15 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { getConfiguredCouriers, bookParcel, trackParcel } = require("./services/couriers");
+let couriersSvc = {
+  getConfiguredCouriers: () => ({}),
+  bookParcel: async () => ({ ok: false, error: "Couriers module not found" }),
+  trackParcel: async () => ({ ok: false, error: "Couriers module not found" })
+};
+for (const cPath of ["./services/couriers", "./couriers"]) {
+  try { couriersSvc = require(cPath); break; } catch (_) {}
+}
+const { getConfiguredCouriers, bookParcel, trackParcel } = couriersSvc;
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,12 +23,18 @@ const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
 const CONSULTATIONS_FILE = path.join(DATA_DIR, "consultations.json");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const PRODUCTS_FILE = path.join(DATA_DIR, "products.json");
-const DEFAULT_PRODUCTS_FILE = path.join(DATA_DIR, "default-products.json");
+const DEFAULT_PRODUCTS_FILE = [
+  path.join(DATA_DIR, "default-products.json"),
+  path.join(__dirname, "Data", "default-products.json"),
+  path.join(__dirname, "default-products.json")
+].find(p => fs.existsSync(p)) || path.join(DATA_DIR, "default-products.json");
 const SITE_CONFIG_FILE = path.join(DATA_DIR, "site-config.json");
 const COUPONS_FILE = path.join(DATA_DIR, "coupons.json");
 const CUSTOMERS_FILE = path.join(DATA_DIR, "customers.json");
 const VISITORS_FILE = path.join(DATA_DIR, "visitors.json");
 const ABANDONED_FILE = path.join(DATA_DIR, "abandoned-carts.json");
+const INVENTORY_LOGS_FILE = path.join(DATA_DIR, "inventory-logs.json");
+const EXPENSES_FILE = path.join(DATA_DIR, "expenses.json");
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -47,7 +61,9 @@ const REDIS_MAP = {
   [COUPONS_FILE]: "aureva:coupons",
   [CUSTOMERS_FILE]: "aureva:customers",
   [VISITORS_FILE]: "aureva:visitors",
-  [ABANDONED_FILE]: "aureva:abandoned"
+  [ABANDONED_FILE]: "aureva:abandoned",
+  [INVENTORY_LOGS_FILE]: "aureva:inventory_logs",
+  [EXPENSES_FILE]: "aureva:expenses"
 };
 
 function hasUpstash() {
@@ -190,7 +206,10 @@ app.use((req, res, next) => {
   }
   next();
 });
-const INDEX_HTML_PATH = path.join(__dirname, "public", "index.html");
+const INDEX_HTML_PATH = [
+  path.join(__dirname, "public", "index.html"),
+  path.join(__dirname, "index.html")
+].find(p => fs.existsSync(p)) || path.join(__dirname, "public", "index.html");
 let cachedIndexHtml = null;
 function getIndexHtmlTemplate() {
   if (!cachedIndexHtml && fs.existsSync(INDEX_HTML_PATH)) {
@@ -210,11 +229,13 @@ app.get(["/", "/index.html"], (req, res) => {
   const products = getProducts();
   const fbPixelId = String(getSettings().FB_PIXEL_ID || "").trim();
   let renderedTpl = tpl;
-  if (cfg && cfg.faviconUrl) {
-    const safeFav = String(cfg.faviconUrl).replace(/"/g, "&quot;");
+  {
+    const favHref = (cfg && cfg.faviconUrl && !String(cfg.faviconUrl).startsWith("data:"))
+      ? String(cfg.faviconUrl).replace(/"/g, "&quot;")
+      : "/favicon.png";
     renderedTpl = renderedTpl
-      .replace('<link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />', `<link id="siteFavicon" rel="icon" href="${safeFav}" />`)
-      .replace('<link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />', `<link id="siteAppleIcon" rel="apple-touch-icon" href="${safeFav}" />`);
+      .replace('<link id="siteFavicon" rel="icon" href="/assets/hero.jpg" />', `<link id="siteFavicon" rel="icon" type="image/png" href="${favHref}" />`)
+      .replace('<link id="siteAppleIcon" rel="apple-touch-icon" href="/assets/hero.jpg" />', `<link id="siteAppleIcon" rel="apple-touch-icon" href="${favHref}" />`);
   }
   const gaId = String(getSettings().GA_MEASUREMENT_ID || "").trim();
   const gaScript = /^G-[A-Z0-9]+$/i.test(gaId)
@@ -238,7 +259,7 @@ app.get(["/", "/index.html"], (req, res) => {
         "@type": "Organization",
         "name": "Aureva",
         "url": siteOrigin,
-        "logo": `${siteOrigin}/assets/hero.jpg`
+        "logo": `${siteOrigin}/favicon.png`
       },
       {
         "@type": "WebSite",
@@ -330,10 +351,53 @@ app.get("/sitemap.xml", (req, res) => {
 
 app.use(express.static(path.join(__dirname, "public")));
 
+// Root-folder fallbacks when files are uploaded to repo root without public/ or assets/ folders
+app.get("/assets/:filename", (req, res, next) => {
+  const safeName = path.basename(String(req.params.filename || ""));
+  if (!/\.(jpg|jpeg|png|webp|gif|svg|ico)$/i.test(safeName)) return next();
+  const f = [path.join(__dirname, "public", "assets", safeName), path.join(__dirname, safeName)].find(p => fs.existsSync(p));
+  return f ? res.sendFile(f) : next();
+});
+
+// Crawlable Favicon Endpoints for Google Search & Browsers
+app.get(["/favicon.png", "/favicon.ico", "/apple-touch-icon.png"], (req, res) => {
+  const cfg = readJson(SITE_CONFIG_FILE, {});
+  const fav = String(cfg?.faviconUrl || "").trim();
+  const m = fav.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (m) {
+    res.setHeader("Content-Type", m[1]);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(Buffer.from(m[2], "base64"));
+  }
+  if (/^https?:\/\//i.test(fav)) {
+    return res.redirect(302, fav);
+  }
+  const fallback = [
+    path.join(__dirname, "public", "assets", "hero.jpg"),
+    path.join(__dirname, "hero.jpg")
+  ].find(p => fs.existsSync(p));
+  if (fallback) {
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.sendFile(fallback);
+  }
+  res.status(404).end();
+});
+
+app.get("/googleda0eaf82be4cbf94.html", (req, res, next) => {
+  const f = [path.join(__dirname, "public", "googleda0eaf82be4cbf94.html"), path.join(__dirname, "googleda0eaf82be4cbf94.html")].find(p => fs.existsSync(p));
+  return f ? res.sendFile(f) : next();
+});
+
+const ADMIN_HTML_PATH = [
+  path.join(__dirname, "public", "admin.html"),
+  path.join(__dirname, "admin.html")
+].find(p => fs.existsSync(p)) || path.join(__dirname, "public", "admin.html");
+
 // Clean Control Panel route: /admin
-app.get("/admin", (req, res) => {
+app.get(["/admin", "/admin.html"], (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-  res.sendFile(path.join(__dirname, "public", "admin.html"));
+  if (!fs.existsSync(ADMIN_HTML_PATH)) return res.status(404).send("Admin page not found");
+  res.sendFile(ADMIN_HTML_PATH);
 });
 
 // Health check
@@ -359,7 +423,7 @@ Given this product:
 
 Return ONLY valid JSON with these exact keys:
 {
-  "desc": "Concise 1-2 sentence English product overview.",
+  "desc": "2-sentence natural, persuasive product overview in Bengali (NO English sentences). Do NOT include the product name or brand name anywhere in desc. Match this exact style and tone: \"মুখের জেদি মেছতা, ব্রণের কালো দাগ এবং অসমান স্কিন টোন দূর করে ত্বককে ভেতর থেকে উজ্জ্বল ও প্রাণবন্ত করতে অত্যন্ত জনপ্রিয় একটি কোরিয়ান ময়েশ্চারাইজিং ফেসিয়াল ক্রিম। সক্রিয় গ্লুটাথিয়ন এবং নিয়াসিনামাইডের শক্তিশালী মেলবন্ধনে তৈরি এই ক্রিমটি ত্বকের প্রতিরক্ষামূলক স্তর মেরামত করার পাশাপাশি একটি মসৃণ, সফট ও রেডিয়েন্ট গ্লাস স্কিন গ্লো এনে দেয়।\"",
   "ingredients": "Key active ingredients in English + short Bengali benefit (e.g. Niacinamide 10%, TXA 4% — দাগ হালকা করে ও উজ্জ্বলতা বাড়ায়।)",
   "howToUse": "Clear step-by-step usage instructions in natural Bengali.",
   "skinType": "Suitable skin types in English + Bengali (e.g. Oily, Combination, Sensitive ত্বকের জন্য উপযোগী।)",
@@ -452,12 +516,414 @@ Return ONLY valid JSON with these exact keys:
   }
 });
 
+
+
+// Two-Way Google Sheet Sync Helpers
+async function pushToGoogleSheet(action, payload = {}) {
+  const s = getSettings();
+  const url = String(s.GOOGLE_SHEET_SYNC_URL || "").trim();
+  if (!url || !/^https?:\/\//i.test(url)) return { ok: false, skipped: true };
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({ action, ...payload })
+    });
+    clearTimeout(timer);
+    const txt = await res.text();
+    let json = {};
+    try { json = JSON.parse(txt); } catch {}
+    return { ok: res.ok, response: json, raw: txt };
+  } catch (err) {
+    console.error("Google Sheet sync error:", err?.message || err);
+    return { ok: false, error: err?.message || "Sync failed" };
+  }
+}
+
+// Inventory Management System APIs (Enterprise Level)
+const MASTER_SHEET_DEFAULTS = [
+  { sku: "AUR-COS-001", legacySku: "AUR-SK-001", match: "low ph good morning", costPrice: 780, lowStockThreshold: 1, expiryDate: "2028-06-30", storageLocation: "Shelf-A1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-COS-002", legacySku: "AUR-SK-002", match: "salicylic acid daily gentle", costPrice: 770, lowStockThreshold: 1, expiryDate: "2028-05-30", storageLocation: "Shelf-A1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-TFS-003", legacySku: "AUR-SK-003", match: "rice water bright cleansing", costPrice: 750, lowStockThreshold: 1, expiryDate: "2028-04-15", storageLocation: "Shelf-A2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-TFS-004", legacySku: "AUR-SK-004", match: "rice ceramide moisture cream", costPrice: 780, lowStockThreshold: 1, expiryDate: "2028-07-20", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-ANU-005", legacySku: "AUR-SK-005", match: "rice milky toner", costPrice: 580, lowStockThreshold: 1, expiryDate: "2028-08-10", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-IMF-006", legacySku: "AUR-SK-006", match: "im from rice toner", costPrice: 450, lowStockThreshold: 1, expiryDate: "2028-09-01", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-COS-007", legacySku: "AUR-SK-007", match: "snail 92 all in one cream 50", costPrice: 650, lowStockThreshold: 1, expiryDate: "2028-06-15", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-COS-008", legacySku: "AUR-SK-008", match: "snail 92 all in one cream 100", costPrice: 1200, lowStockThreshold: 1, expiryDate: "2028-06-15", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-BOJ-009", legacySku: "AUR-SK-009", match: "dynasty cream", costPrice: 1500, lowStockThreshold: 1, expiryDate: "2028-10-12", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-BOJ-010", legacySku: "AUR-SK-010", match: "relief sun aqua", costPrice: 1100, lowStockThreshold: 1, expiryDate: "2028-11-05", storageLocation: "Shelf-C1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-SKI-011", legacySku: "AUR-SK-011", match: "hyalu-cica", costPrice: 1030, lowStockThreshold: 1, expiryDate: "2028-12-01", storageLocation: "Shelf-C1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-APL-013", legacySku: "AUR-SK-013", match: "glutathione niacinamide body lotion", costPrice: 1030, lowStockThreshold: 1, expiryDate: "2028-07-01", storageLocation: "Shelf-D1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-APL-014", legacySku: "AUR-SK-014", match: "glutathione niacinamide facial cream", costPrice: 650, lowStockThreshold: 1, expiryDate: "2028-07-01", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-COS-015", legacySku: "AUR-SK-015", match: "acne pimple master patch", costPrice: 190, lowStockThreshold: 1, expiryDate: "2029-01-01", storageLocation: "Shelf-A1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-DRA-016", legacySku: "AUR-SK-016", match: "345 relief cream", costPrice: 650, lowStockThreshold: 1, expiryDate: "2028-09-15", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-SKI-017", legacySku: "AUR-SK-017", match: "light cleansing oil", costPrice: 450, lowStockThreshold: 1, expiryDate: "2028-10-10", storageLocation: "Shelf-A2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-SKI-019", legacySku: "AUR-SK-019", match: "tone brightening capsule ampoule", costPrice: 600, lowStockThreshold: 1, expiryDate: "2028-11-15", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-APL-020", legacySku: "AUR-SK-020", match: "glutathione niacinamide facial cleanser", costPrice: 600, lowStockThreshold: 1, expiryDate: "2028-07-01", storageLocation: "Shelf-A2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-APL-021", legacySku: "AUR-SK-021", match: "glutathione niacinamide body wash", costPrice: 1050, lowStockThreshold: 1, expiryDate: "2028-07-01", storageLocation: "Shelf-D1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-ANU-023", legacySku: "AUR-SK-023", match: "niacinamide 10% txa 4%", costPrice: 650, lowStockThreshold: 1, expiryDate: "2028-09-20", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-ANU-024", legacySku: "AUR-SK-024", match: "azelaic acid 10", costPrice: 650, lowStockThreshold: 1, expiryDate: "2028-09-20", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-KSE-025", legacySku: "AUR-SK-025", match: "seoul 1988 eye cream", costPrice: 1000, lowStockThreshold: 1, expiryDate: "2028-11-20", storageLocation: "Shelf-B1", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-ARE-026", legacySku: "AUR-SK-026", match: "vitamin c booster shot", costPrice: 480, lowStockThreshold: 1, expiryDate: "2028-10-15", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-COS-027", legacySku: "AUR-SK-027", match: "snail 96 mucin power essence", costPrice: 1130, lowStockThreshold: 1, expiryDate: "2028-12-15", storageLocation: "Shelf-B2", supplier: "Skin Care BD Wholesale" },
+  { sku: "AUR-NEL-031", legacySku: "AUR-SK-031", match: "underarm whitening cream", costPrice: 600, lowStockThreshold: 1, expiryDate: "2028-11-10", storageLocation: "Shelf-D1", supplier: "Skin Care BD Wholesale" }
+];
+
+app.get("/api/inventory", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const products = getProducts();
+  const logs = readJson(INVENTORY_LOGS_FILE, []);
+  const orders = readJson(ORDERS_FILE, []);
+
+  // Auto-calculate live sales per product & total sales from orders
+  const salesByProd = {};
+  let totalSoldUnits = 0, totalSoldRevenue = 0, totalSoldCost = 0, totalOrdersCount = 0;
+  orders.forEach(o => {
+    const ds = String(o.deliveryStatus || "").toUpperCase();
+    if (ds === "CANCELLED" || ds === "RETURNED") return;
+    totalOrdersCount += 1;
+    const items = Array.isArray(o.items) ? o.items : [];
+    items.forEach(it => {
+      const pid = it.id || it.productId;
+      const qty = Math.max(1, Number(it.qty) || 1);
+      const prod = products.find(p => p.id === pid);
+      const unitSell = Number(it.price) || (prod ? ((Number(prod.offerPrice) > 0 && Number(prod.offerPrice) < Number(prod.price)) ? Number(prod.offerPrice) : Number(prod.price) || 0) : 0);
+      const lineRev = Number(it.lineTotal) || (unitSell * qty);
+      const unitCost = Number(it.costPrice) || (prod ? Number(prod.costPrice) || 0 : 0);
+      const lineCost = Number(it.lineCost) || (unitCost * qty);
+      totalSoldUnits += qty;
+      totalSoldRevenue += lineRev;
+      totalSoldCost += lineCost;
+      if (pid) {
+        if (!salesByProd[pid]) salesByProd[pid] = { soldQty: 0, soldRevenue: 0, soldCost: 0 };
+        salesByProd[pid].soldQty += qty;
+        salesByProd[pid].soldRevenue += lineRev;
+        salesByProd[pid].soldCost += lineCost;
+      }
+    });
+  });
+
+  // Also include manual outward sales from inventory logs (channel sales like FB/IG/WA)
+  logs.forEach(l => {
+    if (l.type === "MANUAL_SALE" && l.productId) {
+      const qty = Math.abs(Number(l.delta) || 0);
+      const rev = Number(l.saleAmount) || 0;
+      const cost = Number(l.costAmount) || 0;
+      totalSoldUnits += qty;
+      totalSoldRevenue += rev;
+      totalSoldCost += cost;
+      if (!salesByProd[l.productId]) salesByProd[l.productId] = { soldQty: 0, soldRevenue: 0, soldCost: 0 };
+      salesByProd[l.productId].soldQty += qty;
+      salesByProd[l.productId].soldRevenue += rev;
+      salesByProd[l.productId].soldCost += cost;
+    }
+  });
+
+  let totalUnits = 0, lowStockCount = 0, outOfStockCount = 0, healthyCount = 0, healthyUnits = 0, lowUnits = 0;
+  let totalCostValue = 0, totalRetailValue = 0;
+  const catMap = {};
+  const brandMap = {};
+
+  const enrichedProducts = products.map(p => {
+    const st = Math.max(0, Number(p.stock) || 0);
+    const thresh = Math.max(0, Number(p.lowStockThreshold ?? 2));
+    const cost = Math.max(0, Number(p.costPrice) || 0);
+    const sell = (Number(p.offerPrice) > 0 && Number(p.offerPrice) < Number(p.price)) ? Number(p.offerPrice) : (Number(p.price) || 0);
+    const sInfo = salesByProd[p.id] || { soldQty: 0, soldRevenue: 0, soldCost: 0 };
+    totalUnits += st;
+    totalCostValue += st * cost;
+    totalRetailValue += st * sell;
+    if (st === 0) outOfStockCount += 1;
+    else if (st <= thresh) { lowStockCount += 1; lowUnits += st; }
+    else { healthyCount += 1; healthyUnits += st; }
+
+    const cat = String(p.category || "Uncategorized").trim();
+    if (!catMap[cat]) catMap[cat] = { category: cat, skus: 0, units: 0, costValue: 0, retailValue: 0, soldQty: 0, soldRevenue: 0 };
+    catMap[cat].skus += 1;
+    catMap[cat].units += st;
+    catMap[cat].costValue += st * cost;
+    catMap[cat].retailValue += st * sell;
+    catMap[cat].soldQty += sInfo.soldQty;
+    catMap[cat].soldRevenue += sInfo.soldRevenue;
+
+    const br = String(p.brand || "Other").trim();
+    if (!brandMap[br]) brandMap[br] = { brand: br, skus: 0, units: 0, costValue: 0, lowAlerts: 0, soldQty: 0, soldRevenue: 0 };
+    brandMap[br].skus += 1;
+    brandMap[br].units += st;
+    brandMap[br].costValue += st * cost;
+    if (st <= thresh) brandMap[br].lowAlerts += 1;
+    brandMap[br].soldQty += sInfo.soldQty;
+    brandMap[br].soldRevenue += sInfo.soldRevenue;
+
+    return {
+      ...p,
+      soldQty: sInfo.soldQty,
+      soldRevenue: sInfo.soldRevenue,
+      soldProfit: Math.max(0, sInfo.soldRevenue - sInfo.soldCost)
+    };
+  });
+
+  const expenses = readJson(EXPENSES_FILE, []);
+  const totalExpenses = expenses.reduce((s, e) => s + (Math.max(0, Number(e.amount) || 0)), 0);
+  const expByCat = {};
+  expenses.forEach(e => {
+    const c = String(e.category || "Other").trim();
+    expByCat[c] = (expByCat[c] || 0) + (Math.max(0, Number(e.amount) || 0));
+  });
+  const totalSoldProfit = Math.max(0, totalSoldRevenue - totalSoldCost);
+  const potentialProfit = Math.max(0, totalRetailValue - totalCostValue);
+
+  res.json({
+    products: enrichedProducts,
+    logs,
+    expenses,
+    expenseByCategory: Object.entries(expByCat).map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
+    categorySummary: Object.values(catMap).sort((a, b) => b.costValue - a.costValue),
+    brandSummary: Object.values(brandMap).sort((a, b) => b.costValue - a.costValue),
+    healthSummary: { healthyCount, healthyUnits, lowStockCount, lowUnits, outOfStockCount },
+    summary: {
+      totalSkus: products.length,
+      totalUnits,
+      lowStockCount,
+      outOfStockCount,
+      totalCostValue,
+      totalRetailValue,
+      potentialProfit,
+      totalSoldUnits,
+      totalSoldRevenue,
+      totalSoldProfit,
+      totalExpenses,
+      netProfitAfterExpenses: totalSoldProfit - totalExpenses,
+      potentialNetAfterExpenses: potentialProfit - totalExpenses,
+      totalOrdersCount
+    }
+  });
+});
+
+
+app.post("/api/inventory/push-to-sheet", async (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const products = getProducts();
+  const orders = readJson(ORDERS_FILE, []);
+  const salesMap = {};
+  orders.forEach(o => {
+    const ds = String(o.deliveryStatus || "").toUpperCase();
+    if (ds === "CANCELLED" || ds === "RETURNED") return;
+    (Array.isArray(o.items) ? o.items : []).forEach(it => {
+      const pid = it.id || it.productId;
+      if (pid) salesMap[pid] = (salesMap[pid] || 0) + (Math.max(1, Number(it.qty) || 1));
+    });
+  });
+  const enriched = products.map(p => ({ ...p, soldQty: salesMap[p.id] || 0 }));
+  const result = await pushToGoogleSheet(req.body?.action || "FULL_SYNC", { products: enriched });
+  res.json(result);
+});
+
+app.post("/api/inventory/sheet-webhook", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const incoming = Array.isArray(req.body?.products) ? req.body.products : [];
+  if (!incoming.length) return res.status(400).json({ error: "No products payload" });
+  const products = getProducts();
+  let updated = 0, created = 0;
+  incoming.forEach(item => {
+    const sku = String(item.sku || "").trim();
+    const name = String(item.name || "").trim();
+    if (!name && !sku) return;
+    const idx = products.findIndex(p =>
+      (sku && String(p.sku || "").toLowerCase() === sku.toLowerCase()) ||
+      (name && String(p.name || "").toLowerCase() === name.toLowerCase())
+    );
+    if (idx !== -1) {
+      const p = products[idx];
+      if (item.stock !== undefined && !Number.isNaN(Number(item.stock))) p.stock = Math.max(0, Number(item.stock));
+      if (Number(item.costPrice) > 0) p.costPrice = Number(item.costPrice);
+      if (Number(item.price) > 0) p.price = Number(item.price);
+      if (item.lowStockThreshold !== undefined) p.lowStockThreshold = Math.max(0, Number(item.lowStockThreshold));
+      if (item.expiryDate) p.expiryDate = String(item.expiryDate).trim();
+      if (item.storageLocation) p.storageLocation = String(item.storageLocation).trim();
+      updated += 1;
+    } else if (name) {
+      const brand = String(item.brand || "").trim();
+      const newId = "AUR-GS-" + Date.now().toString().slice(-5) + "-" + Math.floor(10 + Math.random() * 89);
+      products.push({
+        id: newId,
+        sku: sku || generateStructuredSku({ brand }, products),
+        name,
+        brand,
+        category: String(item.category || "Serum").trim(),
+        size: String(item.size || "").trim(),
+        price: Number(item.price) || 0,
+        costPrice: Number(item.costPrice) || 0,
+        stock: Math.max(0, Number(item.stock) || 0),
+        lowStockThreshold: Math.max(0, Number(item.lowStockThreshold ?? 2)),
+        expiryDate: String(item.expiryDate || "").trim(),
+        storageLocation: String(item.storageLocation || "").trim(),
+        desc: "", ingredients: "", howToUse: "", skinType: ""
+      });
+      created += 1;
+    }
+  });
+  writeJson(PRODUCTS_FILE, products);
+  res.json({ status: "success", updated, created });
+});
+
+app.get("/api/expenses", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  res.json(readJson(EXPENSES_FILE, []));
+});
+
+app.post("/api/expenses", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const { date, category, title, amount, note } = req.body || {};
+  const amt = Math.max(0, Number(amount) || 0);
+  if (!title || amt <= 0) return res.status(400).json({ error: "Title and positive amount are required." });
+  const list = readJson(EXPENSES_FILE, []);
+  const rec = {
+    id: "EXP-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+    date: String(date || getDhakaDateStr()).trim(),
+    category: String(category || "Other").trim(),
+    title: String(title).trim(),
+    amount: amt,
+    note: String(note || "").trim(),
+    createdAt: new Date().toISOString()
+  };
+  list.unshift(rec);
+  writeJson(EXPENSES_FILE, list);
+  res.json({ status: "success", expense: rec });
+});
+
+app.delete("/api/expenses/:id", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const list = readJson(EXPENSES_FILE, []).filter(e => e.id !== req.params.id);
+  writeJson(EXPENSES_FILE, list);
+  res.json({ status: "success" });
+});
+
+app.post("/api/inventory/sync-sheet-defaults", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const products = getProducts();
+  let updated = 0;
+  products.forEach(p => {
+    const n = `${p.brand || ""} ${p.name || ""} ${p.size || ""}`.toLowerCase();
+    const def = MASTER_SHEET_DEFAULTS.find(d => d.sku === p.sku || d.legacySku === p.sku || n.includes(d.match));
+    if (def) {
+      let touched = false;
+      if (!Number(p.costPrice)) { p.costPrice = def.costPrice; touched = true; }
+      if (p.lowStockThreshold === undefined || p.lowStockThreshold === null) { p.lowStockThreshold = def.lowStockThreshold; touched = true; }
+      if (!p.expiryDate) { p.expiryDate = def.expiryDate; touched = true; }
+      if (!p.storageLocation) { p.storageLocation = def.storageLocation; touched = true; }
+      if (!p.supplier) { p.supplier = def.supplier; touched = true; }
+      if (touched) updated += 1;
+    }
+  });
+  writeJson(PRODUCTS_FILE, products);
+  res.json({ status: "success", updated });
+});
+
+app.post("/api/inventory/adjust", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const { productId, mode, qty, type, costPrice, lowStockThreshold, supplier, expiryDate, storageLocation, batchNo, invoiceRef, qcStatus, channel, salePrice, note } = req.body || {};
+  const products = getProducts();
+  const idx = products.findIndex(p => p.id === productId);
+  if (idx === -1) return res.status(404).json({ error: "Product not found" });
+  const prod = products[idx];
+  const prevStock = Math.max(0, Number(prod.stock) || 0);
+  const q = Math.max(0, Number(qty) || 0);
+  let nextStock = prevStock;
+  if (mode === "add") nextStock = prevStock + q;
+  else if (mode === "subtract") nextStock = Math.max(0, prevStock - q);
+  else nextStock = q;
+  prod.stock = nextStock;
+  if (costPrice !== undefined && costPrice !== "" && !Number.isNaN(Number(costPrice))) prod.costPrice = Math.max(0, Number(costPrice));
+  if (lowStockThreshold !== undefined && lowStockThreshold !== "" && !Number.isNaN(Number(lowStockThreshold))) prod.lowStockThreshold = Math.max(0, Number(lowStockThreshold));
+  if (supplier !== undefined && supplier !== "") prod.supplier = String(supplier).trim();
+  if (expiryDate !== undefined && expiryDate !== "") prod.expiryDate = String(expiryDate).trim();
+  if (storageLocation !== undefined && storageLocation !== "") prod.storageLocation = String(storageLocation).trim();
+  if (batchNo !== undefined && batchNo !== "") prod.batchNo = String(batchNo).trim();
+  writeJson(PRODUCTS_FILE, products);
+  const delta = nextStock - prevStock;
+  const sellUnit = Number(salePrice) || ((Number(prod.offerPrice) > 0 && Number(prod.offerPrice) < Number(prod.price)) ? Number(prod.offerPrice) : (Number(prod.price) || 0));
+  const costUnit = Number(prod.costPrice) || 0;
+  const logEntry = {
+    productId: prod.id,
+    sku: prod.sku || "",
+    productName: `${prod.brand ? prod.brand + " " : ""}${prod.name || ""}${prod.size ? " (" + prod.size + ")" : ""}`.trim(),
+    type: String(type || (delta >= 0 ? "RESTOCK" : "ADJUSTMENT")).toUpperCase(),
+    delta,
+    previousStock: prevStock,
+    newStock: nextStock,
+    unitCost: costUnit,
+    totalBill: (type === "RESTOCK" ? q * costUnit : 0),
+    saleAmount: (type === "MANUAL_SALE" ? q * sellUnit : 0),
+    costAmount: (type === "MANUAL_SALE" ? q * costUnit : 0),
+    supplier: String(supplier || prod.supplier || "").trim(),
+    invoiceRef: String(invoiceRef || "").trim(),
+    batchNo: String(batchNo || prod.batchNo || "").trim(),
+    expiryDate: String(expiryDate || prod.expiryDate || "").trim(),
+    qcStatus: String(qcStatus || "পাসড").trim(),
+    channel: String(channel || "").trim(),
+    note: String(note || "").trim() || (mode === "add" ? "Stock Inward / Restock" : mode === "subtract" ? "Stock Outward / Deduction" : "Stock Count Audit")
+  };
+  appendInventoryLog(logEntry);
+  pushToGoogleSheet(logEntry.type === "RESTOCK" ? "INWARD_RESTOCK" : "INVENTORY_UPDATE", { products: [prod], log: logEntry });
+  res.json({ status: "success", product: prod, log: logEntry });
+});
+
+app.post("/api/inventory/bulk-update", (req, res) => {
+  const key = req.query.key || req.headers["x-admin-key"];
+  if (key !== (getSettings().ADMIN_KEY || ADMIN_KEY)) return res.status(401).json({ error: "Unauthorized" });
+  const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
+  if (!updates.length) return res.status(400).json({ error: "No updates provided" });
+  const products = getProducts();
+  let updatedCount = 0;
+  updates.forEach(u => {
+    const prod = products.find(p => p.id === u.id);
+    if (!prod) return;
+    const prevStock = Math.max(0, Number(prod.stock) || 0);
+    if (u.stock !== undefined && u.stock !== "" && !Number.isNaN(Number(u.stock))) {
+      const nextStock = Math.max(0, Number(u.stock));
+      if (nextStock !== prevStock) {
+        prod.stock = nextStock;
+        appendInventoryLog({
+          productId: prod.id,
+          sku: prod.sku || "",
+          productName: `${prod.brand ? prod.brand + " " : ""}${prod.name || ""}${prod.size ? " (" + prod.size + ")" : ""}`.trim(),
+          type: "ADJUSTMENT",
+          delta: nextStock - prevStock,
+          previousStock: prevStock,
+          newStock: nextStock,
+          note: "Inline Bulk Inventory Save"
+        });
+      }
+    }
+    if (u.costPrice !== undefined && u.costPrice !== "" && !Number.isNaN(Number(u.costPrice))) prod.costPrice = Math.max(0, Number(u.costPrice));
+    if (u.lowStockThreshold !== undefined && u.lowStockThreshold !== "" && !Number.isNaN(Number(u.lowStockThreshold))) prod.lowStockThreshold = Math.max(0, Number(u.lowStockThreshold));
+    if (u.supplier !== undefined) prod.supplier = String(u.supplier).trim();
+    if (u.expiryDate !== undefined) prod.expiryDate = String(u.expiryDate).trim();
+    if (u.storageLocation !== undefined) prod.storageLocation = String(u.storageLocation).trim();
+    updatedCount += 1;
+  });
+  writeJson(PRODUCTS_FILE, products);
+  res.json({ status: "success", updatedCount });
+});
+
 app.get("/api/health", (req, res) => {
   const s = getSettings();
   const isLive = String(s.SSLCOMMERZ_IS_LIVE).toLowerCase() === "true";
   res.json({
     ok: true,
-    build: "v85",
+    build: "v93",
     gatewayConfigured: Boolean(s.SSLCOMMERZ_STORE_ID && s.SSLCOMMERZ_STORE_PASSWD && s.SSLCOMMERZ_STORE_ID !== "your_store_id"),
     couriersConfigured: getConfiguredCouriers(s),
     mode: isLive ? "LIVE" : "SANDBOX",
@@ -1055,7 +1521,18 @@ async function sendFbCapiEvent(eventName, { orderRef, total, phone, email, items
   }
 }
 
-function enrichOrderItems(rawItems) {
+function appendInventoryLog(entry) {
+  const logs = readJson(INVENTORY_LOGS_FILE, []);
+  logs.unshift({
+    id: "INV-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+    createdAt: new Date().toISOString(),
+    ...entry
+  });
+  if (logs.length > 500) logs.length = 500;
+  writeJson(INVENTORY_LOGS_FILE, logs);
+}
+
+function enrichOrderItems(rawItems, orderRef = "") {
   const products = getProducts();
   let modifiedStock = false;
   const enriched = (Array.isArray(rawItems) ? rawItems : []).map(it => {
@@ -1063,8 +1540,23 @@ function enrichOrderItems(rawItems) {
     const qty = Math.max(1, Number(it.qty) || 1);
     const unitCost = prod ? (Number(prod.costPrice) || 0) : 0;
     if (prod && Number(prod.stock) > 0) {
-      prod.stock = Math.max(0, Number(prod.stock) - qty);
+      const prevStock = Number(prod.stock) || 0;
+      const nextStock = Math.max(0, prevStock - qty);
+      const deducted = prevStock - nextStock;
+      prod.stock = nextStock;
       modifiedStock = true;
+      if (deducted > 0) {
+        appendInventoryLog({
+          productId: prod.id,
+          sku: prod.sku || "",
+          productName: `${prod.brand ? prod.brand + " " : ""}${prod.name || ""}${prod.size ? " (" + prod.size + ")" : ""}`.trim(),
+          type: "SALE",
+          delta: -deducted,
+          previousStock: prevStock,
+          newStock: nextStock,
+          note: orderRef ? `Order ${orderRef}` : "Customer Order"
+        });
+      }
     }
     return { ...it, qty, costPrice: unitCost, lineCost: unitCost * qty };
   });
@@ -1083,6 +1575,7 @@ function getDiscountRules() {
   } catch {}
   return {
     allowCouponOnDiscounted: String(s.ALLOW_COUPON_ON_DISCOUNTED) !== "false",
+    allowCouponOnRoutineCombo: String(s.ALLOW_COUPON_ON_ROUTINE_COMBO) !== "false",
     extraDiscountEnabled: String(s.EXTRA_DISCOUNT_ENABLED) === "true",
     extraDiscountMinAmount: Math.max(0, Number(s.EXTRA_DISCOUNT_MIN) || 0),
     extraDiscountPercent: Math.max(0, Math.min(99, Number(s.EXTRA_DISCOUNT_PCT) || 0)),
@@ -1107,7 +1600,7 @@ function getPublicCouponsList() {
   }));
 }
 
-function computeCouponDiscount(code, subtotal, items) {
+function computeCouponDiscount(code, subtotal, items, hasRoutineCombo = false) {
   if (!code) return { valid: false, discount: 0, message: "Enter a promo code." };
   const coupons = readJson(COUPONS_FILE, []);
   const norm = String(code).trim().toUpperCase();
@@ -1121,6 +1614,9 @@ function computeCouponDiscount(code, subtotal, items) {
     return { valid: false, discount: 0, message: `This promo code expired on ${c.endDate}.` };
   }
   const rules = getDiscountRules();
+  if (hasRoutineCombo && !rules.allowCouponOnRoutineCombo) {
+    return { valid: false, discount: 0, message: "Normal coupon codes cannot be combined with Routine Combo Offers." };
+  }
   let eligibleSub = Number(subtotal) || 0;
   if (!rules.allowCouponOnDiscounted && Array.isArray(items) && items.length > 0) {
     const prods = getProducts();
@@ -1152,8 +1648,8 @@ app.get("/api/coupons/public", (req, res) => {
 });
 
 app.post("/api/coupons/validate", (req, res) => {
-  const { code, subtotal, items } = req.body || {};
-  res.json(computeCouponDiscount(code, subtotal, items));
+  const { code, subtotal, items, hasRoutineCombo } = req.body || {};
+  res.json(computeCouponDiscount(code, subtotal, items, Boolean(hasRoutineCombo)));
 });
 
 app.get("/api/coupons", (req, res) => {
@@ -1535,6 +2031,31 @@ app.post("/api/orders/:orderRef/delivery-status", (req, res) => {
   orders[idx].deliveryStatus = nextStatus;
   if (nextStatus === "DELIVERED" && !orders[idx].deliveredAt) orders[idx].deliveredAt = new Date().toISOString();
   if (orders[idx].courier) orders[idx].courier.status = nextStatus === "DELIVERED" ? "delivered" : nextStatus.toLowerCase();
+  if ((nextStatus === "CANCELLED" || nextStatus === "RETURNED") && !orders[idx].stockRestored && Array.isArray(orders[idx].items)) {
+    const prods = getProducts();
+    let changed = false;
+    orders[idx].items.forEach(it => {
+      const prod = prods.find(p => p.id === it.id);
+      const qty = Math.max(1, Number(it.qty) || 1);
+      if (prod) {
+        const prevStock = Number(prod.stock) || 0;
+        prod.stock = prevStock + qty;
+        changed = true;
+        appendInventoryLog({
+          productId: prod.id,
+          sku: prod.sku || "",
+          productName: `${prod.brand ? prod.brand + " " : ""}${prod.name || ""}${prod.size ? " (" + prod.size + ")" : ""}`.trim(),
+          type: "RETURN",
+          delta: qty,
+          previousStock: prevStock,
+          newStock: prod.stock,
+          note: `Restored (${nextStatus}) - Order ${orders[idx].orderRef}`
+        });
+      }
+    });
+    if (changed) writeJson(PRODUCTS_FILE, prods);
+    orders[idx].stockRestored = true;
+  }
   writeJson(ORDERS_FILE, orders);
   res.json({ status: "success", order: orders[idx] });
 });
@@ -1684,10 +2205,11 @@ app.post("/api/orders/cod", async (req, res) => {
     return res.status(400).json({ status: "error", message: "Missing required order fields." });
   }
 
-  const enrichedItems = enrichOrderItems(items);
+  const finalRef = orderRef || "ORD-" + Math.floor(1000 + Math.random() * 9000);
+  const enrichedItems = enrichOrderItems(items, finalRef);
   const orders = readJson(ORDERS_FILE, []);
   const record = {
-    orderRef: orderRef || "ORD-" + Math.floor(1000 + Math.random() * 9000),
+    orderRef: finalRef,
     paymentMethod: "COD",
     paymentStatus: "PENDING_COD",
     name,
